@@ -73,6 +73,14 @@ class Settings:
     MCP_SERVICE_KEY_FILE: str = field(
         default_factory=lambda: os.getenv("MCP_SERVICE_KEY_FILE", "/etc/zoomriya/mcp-service.key")
     )
+    #: Myira's own secret: only it may ask for a member's read-only token, for
+    #: its digest in the box's free time (``POST /auth/read-token``). Missing:
+    #: no one may.
+    MYIRA_SERVICE_KEY_FILE: str = field(
+        default_factory=lambda: os.getenv(
+            "MYIRA_SERVICE_KEY_FILE", "/etc/zoomriya/myira-service.key"
+        )
+    )
     #: Sign-in and password attempts one address may make per window
     #: (the gateway passes the address on in X-Forwarded-For).
     RATE_LIMIT_AUTH_REQUESTS: int = field(

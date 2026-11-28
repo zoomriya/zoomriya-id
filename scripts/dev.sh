@@ -36,6 +36,10 @@ if [ ! -d /var/lib/zoomriya-box ]; then
     export ZOOMRIYA_PLACE_FILE="${ZOOMRIYA_PLACE_FILE:-$HERE/../zoomriya-apps/platform/zoomriya-box/data/place.json}"
 fi
 
+# Myira's digest secret, which its dev server makes (zoomriya-apps'
+# myapps/myira/scripts/dev.sh): read at each request, so either may start first.
+export MYIRA_SERVICE_KEY_FILE="${MYIRA_SERVICE_KEY_FILE:-$HERE/../zoomriya-apps/myapps/myira/dev-service.key}"
+
 cd "$BACKEND"
 "$VENV/bin/python" -m alembic upgrade head
 # Development only: an empty development database gets admin / admin123, as

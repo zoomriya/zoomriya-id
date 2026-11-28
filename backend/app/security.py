@@ -145,7 +145,10 @@ def create_access_token(
     *,
     role: str | None = None,
     apps: Iterable[str] | None = None,
+    scope: str | None = None,
 ) -> str:
+    """``scope="read"``: a read-only token, which the apps take only to list and
+    call tools that change nothing (``zoomriya_common.members.READ_ONLY``)."""
     now = datetime.now(UTC)
     claims: dict[str, Any] = {
         "iss": identity.ISSUER,
@@ -159,6 +162,8 @@ def create_access_token(
         claims["role"] = role
     if apps is not None:
         claims["apps"] = list(apps)
+    if scope is not None:
+        claims["scope"] = scope
     return _sign(claims)
 
 

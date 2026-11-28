@@ -22,6 +22,7 @@ from app.routes.activity import users_router as activity_users_router
 from app.routes.ai_keys import router as ai_keys_router
 from app.routes.auth import router as auth_router
 from app.routes.mail import router as mail_router
+from app.routes.read_tokens import router as read_tokens_router
 from app.routes.second_step import router as second_step_router
 from app.routes.second_step import users_router as second_step_users_router
 from app.routes.users import router as users_router
@@ -87,6 +88,7 @@ app.add_middleware(
 api = APIRouter(prefix=settings.api_prefix)
 api.include_router(auth_router, prefix="/auth", tags=["auth"])
 api.include_router(ai_keys_router, prefix="/auth", tags=["ai keys"])
+api.include_router(read_tokens_router, prefix="/auth", tags=["read-only tokens"])
 api.include_router(second_step_router, prefix="/auth", tags=["second step"])
 api.include_router(activity_router, prefix="/auth", tags=["activity"])
 api.include_router(activity_users_router, prefix="/users", tags=["activity"])
