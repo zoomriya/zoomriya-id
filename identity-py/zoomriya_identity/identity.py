@@ -28,7 +28,6 @@ import hashlib
 import json
 import threading
 import time
-import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -36,6 +35,8 @@ from typing import Any
 import jwt
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+from zoomriya_identity import local_http
 
 #: Who signs every access token.
 ISSUER = "zoomriya-id"
@@ -182,7 +183,7 @@ class JWKSClient:
         self._lock = threading.Lock()
 
     def _fetch(self) -> dict[str, Ed25519PublicKey]:
-        with urllib.request.urlopen(self.url, timeout=self.timeout_seconds) as response:
+        with local_http.urlopen(self.url, timeout=self.timeout_seconds) as response:
             return keys_from_jwks(json.load(response))
 
     def keys(self, *, wanted_kid: str | None = None) -> dict[str, Ed25519PublicKey]:

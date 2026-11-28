@@ -8,7 +8,7 @@
 #
 #   sudo deploy/setup.sh                       # only what's missing; safe again
 #   sudo deploy/import-from-photos.sh          # a box with accounts in Photos
-#   sudo systemctl enable --now zoomriya-id
+#   sudo systemctl enable --now zoomriya-id.socket zoomriya-id
 #   printf '%s' "$PASSWORD" | ...app.first_admin <username>   # README
 #
 # An update: run this again, then `sudo systemctl restart zoomriya-id`.
@@ -41,7 +41,7 @@ install -d -m 0700 -o zoomriya-id -g zoomriya-id /data/zoomriya-id
 install -d -m 0755 /etc/zoomriya
 [ -f /etc/zoomriya/id.env ] || install -m 0600 "$HERE/deploy/id.env.example" /etc/zoomriya/id.env
 
-install -m 0644 "$HERE/systemd/zoomriya-id.service" /etc/systemd/system/
+install -m 0644 "$HERE/systemd/zoomriya-id.service" "$HERE/systemd/zoomriya-id.socket" /etc/systemd/system/
 # What the box's backup holds of ZOOMRIYA ID (zoomriya-apps' platform/backup).
 install -D -m 0644 "$HERE/deploy/backup.conf" /etc/zoomriya/backup.d/10-id.conf
 systemctl daemon-reload

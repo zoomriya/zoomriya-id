@@ -57,7 +57,8 @@ if ! PGCONNECT_TIMEOUT=5 psql "${url/+psycopg/}" -qtAc 'SELECT 1' >/dev/null 2>&
     else
         psql_admin -c "CREATE ROLE $ROLE LOGIN PASSWORD '$password'"
     fi
-    url="postgresql+psycopg://$ROLE:$password@127.0.0.1:5432/$DATABASE"
+    # Over PostgreSQL's socket: the box's PostgreSQL has no TCP port.
+    url="postgresql+psycopg://$ROLE:$password@/$DATABASE?host=/run/postgresql"
     tmp=$(mktemp "$ENV_FILE.XXXXXX")
     grep -v '^DATABASE_URL=' "$ENV_FILE" > "$tmp" || true
     echo "DATABASE_URL=$url" >> "$tmp"
@@ -71,4 +72,4 @@ fi
 sync
 touch "$DONE"
 sync
-echo "ZOOMRIYA ID is set up. Start it (systemctl enable --now zoomriya-id), then make the first admin."
+echo "ZOOMRIYA ID is set up. Start it (systemctl enable --now zoomriya-id.socket zoomriya-id), then make the first admin."

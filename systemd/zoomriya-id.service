@@ -6,8 +6,9 @@
 # Installed by deploy/install.sh, or with ZOOMRIYA OS.
 [Unit]
 Description=ZOOMRIYA ID (sign-in for every ZOOMRIYA app)
-After=network-online.target postgresql.service valkey-server.service
-Wants=network-online.target
+# Its socket, /run/zoomriya/id.sock (zoomriya-id.socket): no TCP port.
+Requires=zoomriya-id.socket
+After=zoomriya-id.socket postgresql.service valkey-server.service
 
 [Service]
 Type=simple
@@ -18,9 +19,13 @@ WorkingDirectory=/opt/zoomriya/id/backend
 # Its own small schema, brought up to date before each start.
 ExecStartPre=/opt/zoomriya/id/venv/bin/alembic upgrade head
 # One worker: sign-in is light, and the sign-in limits are counted in-process.
-# The gateway passes the visitor's address on (X-Forwarded-For).
-ExecStart=/opt/zoomriya/id/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8050 \
-    --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
+# It answers on the socket systemd passes (fd 3). The gateway passes the
+# visitor's address on (X-Forwarded-For). A socket has no client address to
+# check, so the header is always read ('*'): only the gateway and the box's
+# own services can open the socket, and the gateway replaces whatever
+# X-Forwarded-For a visitor sends.
+ExecStart=/opt/zoomriya/id/venv/bin/uvicorn app.main:app --fd 3 \
+    --workers 1 --proxy-headers --forwarded-allow-ips '*'
 Restart=always
 MemoryMax=512M
 TimeoutStopSec=15

@@ -31,8 +31,11 @@ accounts from Box Desktop on the box's own screen.
 | `deploy/`, `systemd/` | Installing it on a machine, and its unit |
 | `scripts/dev.sh` | Running it for development |
 
-ZOOMRIYA ID serves its API under `/id/api/v1/` through the gateway (on port
-8050). When a member changes, it publishes an event to the Valkey channel
+ZOOMRIYA ID serves its API under `/id/api/v1/` through the gateway. It has no
+TCP port: it listens on `/run/zoomriya/id.sock` (`systemd/zoomriya-id.socket`),
+which the gateway and the box's services open (every account on the box may,
+as with its old port: it shows nothing the gateway doesn't). They reach it at the address `unix:id.sock:/id/api/v1`
+(`zoomriya_identity.local_http`). When a member changes, it publishes an event to the Valkey channel
 `zoomriya:identity`. Events include `user:created`, `user:updated`,
 `user:deactivated` and `user:revoked`.
 
@@ -114,13 +117,15 @@ per device away from home too.
 ```bash
 sudo -u postgres createdb -O zoomriya zoomriya_id         # once
 sudo -u postgres createdb -O zoomriya zoomriya_id_test    # once, for the tests
-scripts/dev.sh                                            # :8050, migrates first
+scripts/dev.sh                                            # on id.sock, migrates first
 ```
 
 If you also have `zoomriya-apps` checked out beside this repository, its
 `./dev-all.sh` script starts ZOOMRIYA ID along with the other development
 servers. Open the apps through the gateway at <http://localhost:8088/>; the
-gateway makes the API available under `/id/`.
+gateway makes the API available under `/id/`. In development the socket is
+`$ZOOMRIYA_SOCKETS/id.sock` (default `$XDG_RUNTIME_DIR/zoomriya/id.sock`); to
+ask it directly: `curl --unix-socket "$XDG_RUNTIME_DIR/zoomriya/id.sock" http://id/id/api/v1/health`.
 
 Put local settings in `backend/.env` (see `backend/app/config.py`). For
 example, `INSTALLED_APPS=photos,vault` enables those apps. When
@@ -158,7 +163,7 @@ The backend tests use the `zoomriya_id_test` database.
 sudo deploy/install.sh                 # install code, virtual environment, service account and unit
 sudo deploy/setup.sh                   # create the database, role and settings if missing
 sudoedit /etc/zoomriya/id.env          # configure INSTALLED_APPS
-sudo systemctl enable --now zoomriya-id
+sudo systemctl enable --now zoomriya-id.socket zoomriya-id
 ```
 
 On a ZOOMRIYA Box, ZOOMRIYA OS installs the service and runs
@@ -198,7 +203,7 @@ created one.
    of these steps put it there; ZOOMRIYA ID no longer reads it.
 3. `sudo deploy/import-from-photos.sh`: the accounts,
    app switches, profile photos and signing key, with the same ids.
-4. `sudo systemctl enable --now zoomriya-id`, then install the gateway's new
+4. `sudo systemctl enable --now zoomriya-id.socket zoomriya-id`, then install the gateway's new
    Caddyfile (`/id/`, and the old `/api/v1/auth/…` and `/api/v1/users/…`
    addresses passed to ZOOMRIYA ID for one release) and reload it.
 5. Release Photos as usual: its migration `0007` turns `users` into its copy

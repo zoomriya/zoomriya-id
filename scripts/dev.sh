@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Run ZOOMRIYA ID for development on :8050 (the sign-in every app shares).
-# Open the apps through the gateway (zoomriya-apps' platform/gateway/dev.sh),
-# which gives it
-# /id/, so the login cookies reach every app.
+# Run ZOOMRIYA ID for development (the sign-in every app shares), on its
+# socket as on the box: id.sock in $ZOOMRIYA_SOCKETS (default
+# $XDG_RUNTIME_DIR/zoomriya), never a TCP port. Open the apps through the
+# gateway (zoomriya-apps' platform/gateway/dev.sh), which gives it /id/, so
+# the login cookies reach every app.
 #
 # Needs its own database once:
 #   sudo -u postgres createdb -O zoomriya zoomriya_id
@@ -16,7 +17,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 BACKEND="$HERE/backend"
 VENV="$BACKEND/.zrvenv"
-PORT="${ZOOMRIYA_ID_PORT:-8050}"
+export ZOOMRIYA_SOCKETS="${ZOOMRIYA_SOCKETS:-${XDG_RUNTIME_DIR:-/tmp}/zoomriya}"
+SOCKET="$ZOOMRIYA_SOCKETS/id.sock"
+install -d -m 0700 "$ZOOMRIYA_SOCKETS"
 
 if [ ! -x "$VENV/bin/python" ]; then
     echo "Creating ZOOMRIYA ID's virtualenv..."
@@ -38,5 +41,8 @@ cd "$BACKEND"
 # Development only: an empty development database gets admin / admin123, as
 # before. An installed ZOOMRIYA ID has no default account or password.
 printf '%s' admin123 | "$VENV/bin/python" -m app.first_admin admin 2>/dev/null || true
-echo "ZOOMRIYA ID on 127.0.0.1:${PORT}/id/"
-exec "$VENV/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" --reload
+echo "ZOOMRIYA ID on $SOCKET (/id/)"
+# One left by a run that was killed would stop uvicorn binding.
+rm -f "$SOCKET"
+exec "$VENV/bin/python" -m uvicorn app.main:app --uds "$SOCKET" --reload \
+    --proxy-headers --forwarded-allow-ips '*'
