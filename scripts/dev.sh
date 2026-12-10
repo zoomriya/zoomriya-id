@@ -48,5 +48,7 @@ printf '%s' admin123 | "$VENV/bin/python" -m app.first_admin admin 2>/dev/null |
 echo "ZOOMRIYA ID on $SOCKET (/id/)"
 # One left by a run that was killed would stop uvicorn binding.
 rm -f "$SOCKET"
-exec "$VENV/bin/python" -m uvicorn app.main:app --uds "$SOCKET" --reload \
+# Only the code is watched: without watchfiles uvicorn polls every file
+# under the folder, its virtualenv too (5,000 files, about a sixth of a core).
+exec "$VENV/bin/python" -m uvicorn app.main:app --uds "$SOCKET" --reload --reload-dir app \
     --proxy-headers --forwarded-allow-ips '*'
