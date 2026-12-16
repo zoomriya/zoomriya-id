@@ -164,7 +164,7 @@ def test_jwks_client_limits_refetches_for_unknown_keys() -> None:
 
 
 def test_member_event_envelope() -> None:
-    member = {"id": 7, "display_name": "Amma", "avatar_version": None, "role": "family"}
+    member = {"id": 7, "display_name": "Laura", "avatar_version": None, "role": "family"}
     at = datetime(2026, 10, 4, 9, 12, tzinfo=UTC)
     event = identity.member_event(identity.USER_REVOKED, member) | {"at": "fixed"}
 

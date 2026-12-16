@@ -508,7 +508,7 @@ def test_account_changes_publish_identity_events(make_user, identity_events) -> 
         ).json()
         try:
             client.patch(
-                f"{API}/users/{created['id']}", headers=bearer(token), json={"display_name": "Amma"}
+                f"{API}/users/{created['id']}", headers=bearer(token), json={"display_name": "Laura"}
             )
             client.patch(
                 f"{API}/users/{created['id']}",
@@ -532,7 +532,7 @@ def test_account_changes_publish_identity_events(make_user, identity_events) -> 
         "user:deactivated",
     ]
     assert all(event["app"] == "identity" for event in events)
-    assert events[1]["data"]["display_name"] == "Amma"
+    assert events[1]["data"]["display_name"] == "Laura"
     assert events[2]["data"]["ver"] == 1
     assert events[3]["data"]["active"] is False
 
@@ -555,7 +555,7 @@ def test_a_redis_outage_never_fails_an_account_change(make_user, monkeypatch) ->
     with _client() as client:
         token = _login(client, user)["access_token"]
         response = client.patch(
-            f"{API}/auth/me", headers=bearer(token), json={"display_name": "Appa"}
+            f"{API}/auth/me", headers=bearer(token), json={"display_name": "Tom"}
         )
     assert response.status_code == 200
 

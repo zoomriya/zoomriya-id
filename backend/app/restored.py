@@ -5,7 +5,7 @@ it and from when, whoever it was.
 Only ZOOMRIYA OS's agent runs it, as ZOOMRIYA ID's own account, once the
 accounts are back from the backup drive::
 
-    python -m app.restored --date "14 November 2026" --by priya
+    python -m app.restored --date "14 November 2026" --by sarah
 
 Every account came back as it was: passwords, second steps and signed-in
 devices. Nothing here changes them.

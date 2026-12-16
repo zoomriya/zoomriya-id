@@ -20,7 +20,7 @@ class User(TimestampMixin, Base):
     # The id every app knows the member by (the token's ``sub``).
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     username: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    # Shown in every app ("From Amma"); falls back to the username when empty.
+    # Shown in every app ("From Laura"); falls back to the username when empty.
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # Profile photo: a 256px WebP under DATA_DIR (``avatars/<id>-<random>.webp``).
     # avatar_version changes on every upload so browsers refetch it.

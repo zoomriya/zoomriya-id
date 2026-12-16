@@ -40,20 +40,20 @@ def test_a_new_id_starts_with_no_accounts(no_accounts) -> None:
 
 
 def test_the_first_admin_is_made_once_and_signs_in(no_accounts) -> None:
-    assert first_admin.create_first_admin(" amma ", "a long passphrase")
-    assert not first_admin.create_first_admin("appa", "another passphrase")
+    assert first_admin.create_first_admin(" laura ", "a long passphrase")
+    assert not first_admin.create_first_admin("tom", "another passphrase")
     with SessionLocal() as db:
         users = db.execute(select(User)).scalars().all()
-    assert [(u.username, u.role) for u in users] == [("amma", "admin")]
+    assert [(u.username, u.role) for u in users] == [("laura", "admin")]
     client = TestClient(app)
-    login = {"username": "amma", "password": "a long passphrase"}
+    login = {"username": "laura", "password": "a long passphrase"}
     # The first admin sets up the second step at their first sign-in.
     assert finish_sign_in(client, client.post(f"{API}/auth/login", json=login))["access_token"]
 
 
 def test_the_first_admin_needs_a_real_password(no_accounts) -> None:
     with pytest.raises(first_admin.FirstAdminRefused):
-        first_admin.create_first_admin("amma", "short")
+        first_admin.create_first_admin("laura", "short")
     with pytest.raises(first_admin.FirstAdminRefused):
         first_admin.create_first_admin("  ", "a long passphrase")
     with SessionLocal() as db:
@@ -64,11 +64,11 @@ def test_the_command_reads_the_password_and_says_when_accounts_exist(
     no_accounts, monkeypatch
 ) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO("a long passphrase\n"))
-    assert first_admin.main(["amma"]) == 0
+    assert first_admin.main(["laura"]) == 0
     monkeypatch.setattr("sys.stdin", io.StringIO("another passphrase\n"))
-    assert first_admin.main(["appa"]) == first_admin.EXISTS
+    assert first_admin.main(["tom"]) == first_admin.EXISTS
     monkeypatch.setattr("sys.stdin", io.StringIO("short\n"))
-    assert first_admin.main(["appa"]) == 2
+    assert first_admin.main(["tom"]) == 2
 
 
 def test_sign_in_attempts_are_limited_per_address() -> None:

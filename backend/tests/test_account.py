@@ -49,9 +49,9 @@ def test_me_includes_member_since(account: dict[str, Any]) -> None:
 
 def test_update_own_display_name(account: dict[str, Any]) -> None:
     headers = auth_headers(account["member"])
-    changed = client.patch(f"{API}/auth/me", headers=headers, json={"display_name": "  Amma  "})
+    changed = client.patch(f"{API}/auth/me", headers=headers, json={"display_name": "  Laura  "})
     assert changed.status_code == 200
-    assert changed.json()["display_name"] == "Amma"
+    assert changed.json()["display_name"] == "Laura"
 
     cleared = client.patch(f"{API}/auth/me", headers=headers, json={"display_name": ""})
     assert cleared.json()["display_name"] == account["member"].username

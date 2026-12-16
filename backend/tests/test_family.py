@@ -57,12 +57,12 @@ def test_admin_creates_a_family_member_who_can_sign_in(family: dict[str, Any]) -
     created = client.post(
         f"{API}/users",
         headers=auth_headers(family["admin"]),
-        json={"username": username, "display_name": "Amma", "password": "temporary1"},
+        json={"username": username, "display_name": "Laura", "password": "temporary1"},
     )
     assert created.status_code == 201
     body = created.json()
     assert body["role"] == ROLE_FAMILY
-    assert body["display_name"] == "Amma"
+    assert body["display_name"] == "Laura"
     assert body["password_temporary"] is True
 
     # The admin's password is temporary: no token until they choose their own.
@@ -79,7 +79,7 @@ def test_admin_creates_a_family_member_who_can_sign_in(family: dict[str, Any]) -
     me = client.get(
         f"{API}/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"}
     )
-    assert me.json()["display_name"] == "Amma"
+    assert me.json()["display_name"] == "Laura"
     assert me.json()["role"] == ROLE_FAMILY
 
     listed = client.get(f"{API}/users", headers=auth_headers(family["admin"]))

@@ -112,11 +112,11 @@ def test_a_restore_from_a_backup_is_written_down(make_user) -> None:
     from app.restored import main
 
     admin = make_user(role="admin")
-    assert main(["--date", "14 November 2026", "--by", "priya"]) == 0
+    assert main(["--date", "14 November 2026", "--by", "sarah"]) == 0
     with closing(TestClient(app)) as client:
         lines = _lines(client, admin)
     assert any(
-        line["what"] == "This box was restored from the backup of 14 November 2026 by priya"
+        line["what"] == "This box was restored from the backup of 14 November 2026 by sarah"
         and line["source"] == "The box"
         for line in lines
     )

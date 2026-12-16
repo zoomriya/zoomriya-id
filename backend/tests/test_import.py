@@ -68,7 +68,7 @@ def photos(tmp_path: Path) -> Iterator[dict[str, Any]]:
         conn.execute(text(f"CREATE SCHEMA {PHOTOS_SCHEMA}"))
     photos_engine = create_engine(url)
     base = 900_000 + uuid.uuid4().int % 10_000
-    ids = {"amma": base + 1, "appa": base + 2, "paati": base + 3}
+    ids = {"laura": base + 1, "tom": base + 2, "rose": base + 3}
     library = tmp_path / "library"
     with photos_engine.begin() as conn:
         for statement in PHOTOS_TABLES.split(";"):
@@ -78,16 +78,16 @@ def photos(tmp_path: Path) -> Iterator[dict[str, Any]]:
             text(
                 "INSERT INTO users (id, username, display_name, avatar_path, avatar_version,"
                 " theme, hashed_password, role, is_active, token_version) VALUES"
-                " (:amma, 'amma', 'Amma', 'avatars/amma.webp', 3, 'fjord', :pw, 'admin', true, 2),"
-                " (:appa, 'appa', NULL, 'avatars/gone.webp', 1, NULL, :pw, 'family', false, 0),"
+                " (:laura, 'laura', 'Laura', 'avatars/laura.webp', 3, 'fjord', :pw, 'admin', true, 2),"
+                " (:tom, 'tom', NULL, 'avatars/gone.webp', 1, NULL, :pw, 'family', false, 0),"
                 # As Photos' migration 0007 leaves a member who joined after it:
                 # no password there, and no photo is NULL.
-                " (:paati, 'paati', 'Paati', NULL, NULL, NULL, NULL, 'family', true, 0)"
+                " (:rose, 'rose', 'Rose', NULL, NULL, NULL, NULL, 'family', true, 0)"
             ),
-            {**ids, "pw": hash_password("amma-password")},
+            {**ids, "pw": hash_password("laura-password")},
         )
         conn.execute(
-            text("INSERT INTO user_app_access VALUES (:appa, 'vault', false)"), ids
+            text("INSERT INTO user_app_access VALUES (:tom, 'vault', false)"), ids
         )
         conn.execute(
             text("INSERT INTO system_settings VALUES ('storage.library_root', :library)"),
@@ -96,7 +96,7 @@ def photos(tmp_path: Path) -> Iterator[dict[str, Any]]:
     photos_engine.dispose()
 
     (library / "avatars").mkdir(parents=True)
-    (library / "avatars" / "amma.webp").write_bytes(b"amma's photo")
+    (library / "avatars" / "laura.webp").write_bytes(b"laura's photo")
     photos_key = Ed25519PrivateKey.generate()
     key_file = tmp_path / "photos-key.pem"
     key_file.write_bytes(
@@ -136,26 +136,26 @@ def test_accounts_move_with_their_ids_passwords_and_switches(photos) -> None:
     ) == (2, 1, 1, 1, 1)
     ids = photos["ids"]
     with SessionLocal() as db:
-        amma = db.get(User, ids["amma"])
-        appa = db.get(User, ids["appa"])
-        assert amma is not None and appa is not None
-        assert (amma.display_name, amma.role, amma.token_version, amma.theme) == (
-            "Amma",
+        laura = db.get(User, ids["laura"])
+        tom = db.get(User, ids["tom"])
+        assert laura is not None and tom is not None
+        assert (laura.display_name, laura.role, laura.token_version, laura.theme) == (
+            "Laura",
             "admin",
             2,
             "fjord",
         )
-        assert amma.avatar_ref == 3
-        assert appa.is_active is False and appa.avatar_path is None
-        assert db.get(User, ids["paati"]) is None
-        assert db.get(UserAppAccess, (ids["appa"], "vault")).enabled is False
+        assert laura.avatar_ref == 3
+        assert tom.is_active is False and tom.avatar_path is None
+        assert db.get(User, ids["rose"]) is None
+        assert db.get(UserAppAccess, (ids["tom"], "vault")).enabled is False
 
-    assert (Path(settings.DATA_DIR) / "avatars" / "amma.webp").read_bytes() == b"amma's photo"
+    assert (Path(settings.DATA_DIR) / "avatars" / "laura.webp").read_bytes() == b"laura's photo"
     client = TestClient(app)
     # The imported password still works.
     login = finish_sign_in(
         client,
-        client.post(f"{API}/auth/login", json={"username": "amma", "password": "amma-password"}),
+        client.post(f"{API}/auth/login", json={"username": "laura", "password": "laura-password"}),
     )
     # New accounts continue after Photos' ids.
     created = client.post(
@@ -163,7 +163,7 @@ def test_accounts_move_with_their_ids_passwords_and_switches(photos) -> None:
         headers=bearer(login["access_token"]),
         json={"username": "pytest-after-import", "password": "temporary1"},
     )
-    assert created.json()["id"] > ids["appa"]
+    assert created.json()["id"] > ids["tom"]
 
 
 def test_a_session_photos_signed_keeps_renewing(photos) -> None:
@@ -174,7 +174,7 @@ def test_a_session_photos_signed_keeps_renewing(photos) -> None:
         {
             "iss": identity.ISSUER,
             "aud": identity.SESSION_AUDIENCE,
-            "sub": str(photos["ids"]["amma"]),
+            "sub": str(photos["ids"]["laura"]),
             "ver": 2,
             "iat": now,
             "exp": now + timedelta(days=30),
