@@ -32,7 +32,7 @@ fi
 # Where the family lives (shown as "Same as the family" on a member's own
 # place), as the box service's dev server keeps it in a zoomriya-apps
 # checkout beside this one, unless the box's is here.
-if [ ! -d /var/lib/zoomriya-box ]; then
+if [ ! -d /data/zoomriya-box ]; then
     export ZOOMRIYA_PLACE_FILE="${ZOOMRIYA_PLACE_FILE:-$HERE/../zoomriya-apps/platform/zoomriya-box/data/place.json}"
 fi
 

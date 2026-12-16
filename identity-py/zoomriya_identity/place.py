@@ -2,7 +2,8 @@
 
 One box-wide setting, the admin's, chosen in Family Hub's System Settings and
 kept by the box service (platform/zoomriya-box) in a small file every app may
-read (``/var/lib/zoomriya-box/place.json``, 0644). Apps read it with
+read (``/data/zoomriya-box/place.json``, 0644; ``/var/lib/zoomriya-box`` before
+16 December 2026, still read when the new one isn't there yet). Apps read it with
 :func:`family_place`: the emergency number, who to call, units, holidays and
 time zones are the household's, not one app's.
 
@@ -18,8 +19,11 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-#: Where the box service keeps the admin's choice.
-PLACE_FILE = Path("/var/lib/zoomriya-box/place.json")
+#: Where the box service keeps the admin's choice: under /data, so restoring
+#: the OS to an earlier snapshot never takes it back (zoomriya-os OS-10).
+PLACE_FILE = Path("/data/zoomriya-box/place.json")
+#: Where it was before; read only while the new one isn't there.
+OLD_PLACE_FILE = Path("/var/lib/zoomriya-box/place.json")
 
 COUNTRIES: dict[str, str] = {"CA": "Canada", "US": "United States"}
 
@@ -112,7 +116,10 @@ def is_known(country: str, region: str) -> bool:
 
 
 def place_file() -> Path:
-    return Path(os.getenv("ZOOMRIYA_PLACE_FILE", "") or PLACE_FILE)
+    chosen = os.getenv("ZOOMRIYA_PLACE_FILE", "")
+    if chosen:
+        return Path(chosen)
+    return OLD_PLACE_FILE if not PLACE_FILE.exists() and OLD_PLACE_FILE.exists() else PLACE_FILE
 
 
 _cache: tuple[Path, int, FamilyPlace | None] | None = None

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from zoomriya_identity import place
 from zoomriya_identity.place import FamilyPlace, family_place
 
 
@@ -47,3 +48,19 @@ def test_a_change_is_read_on_the_next_call(chosen: Path) -> None:
 def test_an_unreadable_or_unknown_choice_is_ontario(chosen: Path, saved: str) -> None:
     chosen.write_text(saved)
     assert family_place() == FamilyPlace("CA", "ON")
+
+
+def test_the_file_moved_under_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """/data/zoomriya-box since OS-10; the old /var/lib file while the new isn't there."""
+    assert str(place.PLACE_FILE) == "/data/zoomriya-box/place.json"
+    monkeypatch.delenv("ZOOMRIYA_PLACE_FILE", raising=False)
+    new, old = tmp_path / "data" / "place.json", tmp_path / "var" / "place.json"
+    monkeypatch.setattr(place, "PLACE_FILE", new)
+    monkeypatch.setattr(place, "OLD_PLACE_FILE", old)
+    assert place.place_file() == new
+    old.parent.mkdir()
+    old.write_text("{}")
+    assert place.place_file() == old
+    new.parent.mkdir()
+    new.write_text("{}")
+    assert place.place_file() == new
