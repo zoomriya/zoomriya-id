@@ -1,0 +1,21 @@
+# /etc/systemd/system/zoomriya-id.socket
+# ZOOMRIYA ID's socket: it has no TCP port. The gateway (/id/) and the box's
+# services that check a member's sign-in open /run/zoomriya/id.sock. Every
+# account on the box may, as with its old port: all of it is what the gateway
+# shows the home network anyway, and Photos' API, in its own container, can't
+# carry the box's groups. systemd keeps the socket while ZOOMRIYA ID restarts,
+# so a request then waits instead of failing.
+# Installed by deploy/install.sh, or with ZOOMRIYA OS.
+[Unit]
+Description=ZOOMRIYA ID socket
+
+[Socket]
+ListenStream=/run/zoomriya/id.sock
+SocketUser=zoomriya-id
+SocketGroup=zoomriya-id
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
