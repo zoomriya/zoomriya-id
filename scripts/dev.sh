@@ -24,8 +24,9 @@ install -d -m 0700 "$ZOOMRIYA_SOCKETS"
 if [ ! -x "$VENV/bin/python" ]; then
     echo "Creating ZOOMRIYA ID's virtualenv..."
     python3 -m venv "$VENV"
-    "$VENV/bin/pip" install -q -r "$BACKEND/requirements.txt"
-    "$VENV/bin/pip" install -q -e "$HERE/identity-py" \
+    # The versions that ship (scripts/lock.sh).
+    "$VENV/bin/pip" install -q --require-hashes --no-deps -r "$BACKEND/requirements.lock"
+    "$VENV/bin/pip" install -q --no-deps -e "$HERE/identity-py" \
         --config-settings editable_mode=compat
 fi
 

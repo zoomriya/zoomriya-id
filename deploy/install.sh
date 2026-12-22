@@ -26,7 +26,7 @@ install -d -m 0755 "$APP"
 rm -rf "$APP/backend.new"
 install -d -m 0755 "$APP/backend.new"
 cp -a "$HERE/backend/app" "$HERE/backend/migrations" "$HERE/backend/alembic.ini" \
-    "$HERE/backend/requirements.txt" "$APP/backend.new/"
+    "$HERE/backend/requirements.txt" "$HERE/backend/requirements.lock" "$APP/backend.new/"
 find "$APP/backend.new" -name __pycache__ -prune -exec rm -rf {} +
 rm -rf "$APP/backend.old"
 [ -d "$APP/backend" ] && mv "$APP/backend" "$APP/backend.old"
@@ -34,8 +34,11 @@ mv "$APP/backend.new" "$APP/backend"
 rm -rf "$APP/backend.old"
 
 [ -x "$APP/venv/bin/python" ] || python3 -m venv "$APP/venv"
-"$APP/venv/bin/pip" install -q -r "$APP/backend/requirements.txt"
-"$APP/venv/bin/pip" install -q "$HERE/identity-py"
+# Exactly the lock (scripts/lock.sh): every package at its tested version,
+# each file checked against its hash; then nothing may be missing.
+"$APP/venv/bin/pip" install -q --require-hashes --no-deps -r "$APP/backend/requirements.lock"
+"$APP/venv/bin/pip" install -q --no-deps "$HERE/identity-py"
+"$APP/venv/bin/pip" check
 
 install -d -m 0700 -o zoomriya-id -g zoomriya-id /data/zoomriya-id
 install -d -m 0755 /etc/zoomriya

@@ -30,8 +30,12 @@ jobs:
           pipx install uv==0.13.4
           uv venv --quiet --python 3.13 "$RUNNER_TEMP/venv"
           VIRTUAL_ENV="$RUNNER_TEMP/venv" uv pip install --quiet \
-            -r backend/requirements.txt pytest==9.1.1 ruff==0.16.8 -e identity-py
+            -r backend/requirements.lock pytest==9.1.1 ruff==0.16.8 -e identity-py
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: The lock matches the requirements
+        # What ships is backend/requirements.lock (scripts/lock.sh); the tests
+        # above run on exactly it.
+        run: scripts/lock.sh --check
       - name: PostgreSQL and Valkey
         # GitHub's Ubuntu machine has PostgreSQL installed but stopped. The box
         # runs Valkey; Ubuntu 24.04 has no Valkey package, so where it's missing
