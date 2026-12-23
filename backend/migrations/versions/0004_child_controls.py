@@ -1,5 +1,5 @@
 """Quiet hours, the log of changes to a child's controls, and when each
-guardian last looked (Hub-Design.md §1, decisions H5, H6, H7)."""
+guardian last looked (decisions H5, H6, H7)."""
 
 from collections.abc import Sequence
 

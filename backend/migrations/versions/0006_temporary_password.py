@@ -1,5 +1,5 @@
 """A password an admin set for someone else is temporary: they choose their
-own at their first sign-in (Hub-Design.md, decision H13)."""
+own at their first sign-in (decision H13)."""
 
 from collections.abc import Sequence
 

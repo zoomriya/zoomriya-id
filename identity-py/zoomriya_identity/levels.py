@@ -1,7 +1,7 @@
 """Child, teen or adult: the three levels every app answers for.
 
 ZOOMRIYA ID passes each member's level in the family directory (``level``),
-worked out here so no two apps count ages differently (Hub-Design.md §1.2).
+worked out here so no two apps count ages differently.
 
 * An account made as an adult is an adult.
 * A child's account (the admin's choice, with a birth year) is a child under

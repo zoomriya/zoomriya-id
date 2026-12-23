@@ -1,5 +1,5 @@
 """The box was brought back from a backup: a line in the family's activity
-(Box Desktop's Log Center, Family Hub's Activity), so the admins see who did
+(Box Desktop's Log Center, General Settings' Activity), so the admins see who did
 it and from when, whoever it was.
 
 Only ZOOMRIYA OS's agent runs it, as ZOOMRIYA ID's own account, once the

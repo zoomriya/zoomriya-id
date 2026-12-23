@@ -1,6 +1,6 @@
 """Where the family lives: the box's country, then its province or state.
 
-One box-wide setting, the admin's, chosen in Family Hub's System Settings and
+One box-wide setting, the admin's, chosen in General Settings' System Settings and
 kept by the box service (platform/zoomriya-box) in a small file every app may
 read (``/data/zoomriya-box/place.json``, 0644; ``/var/lib/zoomriya-box`` before
 16 December 2026, still read when the new one isn't there yet). Apps read it with

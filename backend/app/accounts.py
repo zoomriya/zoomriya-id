@@ -3,7 +3,7 @@
 * ``directory_row``: what ``GET /users/directory`` and every identity event
   carry for a member, so each app's member list stays current.
 * ``level_of``, ``guardians_of``, ``children_of``: children's accounts and
-  their one or two guardians (Hub-Design.md §1).
+  their one or two guardians.
 * ``apps_for`` / ``set_app_access``: which apps a member may open, built from
   the installed apps and the admin's switches (``user_app_access``).
 * ``publish``: the ``user:*`` events on ``zoomriya:identity``, signed with
@@ -34,7 +34,7 @@ from app.security import sign_event
 logger = logging.getLogger(__name__)
 
 
-#: A child has one or two guardians (Hub-Design.md, decision H4).
+#: A child has one or two guardians (decision H4).
 MAX_GUARDIANS = 2
 
 
@@ -184,7 +184,7 @@ def directory_row(user: User, guardian_ids: list[int] | None = None) -> dict[str
 def switchable_apps() -> tuple[str, ...]:
     """Installed apps the admin can switch off for a member: every one of them.
 
-    No app is special: a box may have Family Hub and Family Vault alone.
+    No app is special: a box may have General Settings and Family Vault alone.
     """
     return settings.INSTALLED_APPS
 

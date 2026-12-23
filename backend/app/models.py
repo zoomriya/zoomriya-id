@@ -53,7 +53,7 @@ class User(TimestampMixin, Base):
     # Set by the member, or a guardian for a child.
     place: Mapped[str | None] = mapped_column(String(8), nullable=True)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-    # An admin set it for them from afar (Family Hub): signing in with it is
+    # An admin set it for them from afar (General Settings): signing in with it is
     # refused until they choose their own (``/auth/login/new-password``).
     password_temporary: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
@@ -199,15 +199,15 @@ class Guardian(TimestampMixin, Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     # When this guardian last opened the child's page: changes since, by
-    # someone else, put a dot beside the child in Family Hub's sidebar.
+    # someone else, put a dot beside the child in General Settings' sidebar.
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ChildChange(Base):
     """One change to a child's controls: who made it, what, when (decision H5).
 
-    The other guardian sees it on the child's page, and the child on their
-    dashboard (decision H6). Apps' own controls are logged by Family Hub
+    The other guardian sees it on the child's page, and the child at the top of their
+    General Settings (decision H6). Apps' own controls are logged by General Settings
     after the app accepts the change, as the guardian who made it.
     """
 

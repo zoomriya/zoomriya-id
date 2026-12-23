@@ -4,7 +4,7 @@ Its own small service, so no app's restart, update or crash stops anyone
 signing in. It holds the accounts (passwords, roles, profile photos,
 preferences), the sessions and the Ed25519 signing key; it serves the public
 key, the family directory and per-app access, and announces every change to
-a member on ``zoomriya:identity``. Its screens are Family Hub's (the sign-in page,
+a member on ``zoomriya:identity``. Its screens are General Settings' (the sign-in page,
 Account, Manage Family). Every route sits under ``/id/api/v1``, where the
 gateway sends it.
 """

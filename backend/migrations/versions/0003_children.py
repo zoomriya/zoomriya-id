@@ -1,7 +1,7 @@
-"""Children's accounts and their guardians (Hub-Design.md §1).
+"""Children's accounts and their guardians.
 
 A member whose birth year makes them under 18 becomes a child's account, with
-no guardian yet: Family Hub asks the admin to choose one.
+no guardian yet: General Settings asks the admin to choose one.
 """
 
 from collections.abc import Sequence

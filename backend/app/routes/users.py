@@ -6,7 +6,7 @@ reactivate the account, and can delete one that is turned off. A password
 set for someone else is temporary: they choose their own at their first
 sign-in (``/auth/login/new-password``),
 unless they typed it themselves at the box (Box Desktop sends
-``temporary: false``). Family Hub's Family page and Box Desktop's People
+``temporary: false``). General Settings' Family page and Box Desktop's People
 (on the box's own screen) both manage them here.
 
 An admin can make another adult an admin, or take it away (which signs them
@@ -16,7 +16,7 @@ account, and the last admin can't be removed by any path.
 
 A child's account has a birth year under 18 and one or two guardians, chosen
 by the admin from the family's adults. Its guardians (and only they, admins
-included) see its page in Family Hub: ``/users/children`` (Hub-Design.md §1).
+included) see its page in General Settings: ``/users/children``.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from zoomriya_identity import identity as id_format
 from zoomriya_identity import levels, quiet_hours
 
 from app import accounts as identity
-from app import activity, avatars, password_rules, sign_in_lock
+from app import activity, avatars, password_rules, sessions, sign_in_lock
 from app.db import get_db
 from app.deps import get_current_user, require_admin
 from app.models import ROLE_ADMIN, ROLE_FAMILY, User
@@ -154,7 +154,7 @@ def serialize_user(
         "kind": "child" if user.is_child else "adult",
         "level": level,
         # Every guardian chosen, turned off or not; ``needs_guardian`` when none
-        # can act, so Family Hub asks the admin to choose one.
+        # can act, so General Settings asks the admin to choose one.
         "guardians": [_guardian_brief(g) for g in guardians] if user.is_child else [],
         "needs_guardian": bool(
             user.is_child and level != levels.ADULT and not any(g.is_active for g in guardians)
@@ -224,7 +224,30 @@ def family_directory(
     ]
 
 
-# --- a guardian's children (Family Hub's child pages) ---------------------------
+@router.get("/sessions")
+def family_sessions(
+    request: Request,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+) -> list[dict[str, object]]:
+    """Every device signed in to the box now, whoever's it is, the last used
+    first (admins only, for the box's safety): each as in ``/auth/me/sessions``,
+    with its member. ``current`` is the admin's own device."""
+    this = sessions.asking(request)
+    return [
+        {
+            **sessions.view(row, this),
+            "member": {
+                "id": user.id,
+                "display_name": user.shown_name,
+                "avatar_version": user.avatar_ref,
+            },
+        }
+        for user, row in sessions.everyone(db)
+    ]
+
+
+# --- a guardian's children (General Settings' child pages) ---------------------------
 
 #: The names the family sees, for the log of changes.
 APP_NAMES = {
@@ -419,7 +442,7 @@ def note_child_change(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, object]:
-    """Family Hub logs a change an app accepted to its own controls for the
+    """General Settings logs a change an app accepted to its own controls for the
     child (Myira's features, Memory), as the guardian who made it."""
     child = _guarded_child(db, current_user, child_id)
     identity.log_change(db, child, current_user, payload.what.strip())

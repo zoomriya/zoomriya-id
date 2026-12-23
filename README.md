@@ -19,7 +19,7 @@ database directly.
 The service also keeps profile photos, preferences and the family directory,
 and controls which apps each member can open. It does not run AI or media
 processing. Its sign-in, account and family-management screens are part of
-Family Hub. On a ZOOMRIYA Box, admins can also manage the family's
+General Settings. On a ZOOMRIYA Box, admins can also manage the family's
 accounts from Box Desktop on the box's own screen.
 
 ## Repository map
@@ -57,7 +57,7 @@ The endpoints below are relative to `/id/api/v1`:
 | `GET /auth/jwks.json` | Return the public key apps use to verify tokens |
 | `GET/PATCH /auth/me`, `PATCH /auth/me/preferences`, `POST /auth/me/password`, `POST/DELETE /auth/me/avatar` | View or update your account, preferences, password or profile photo |
 | `GET /users/directory` | List active members for signed-in users and app member lists |
-| `GET/POST /users`, `PATCH/DELETE /users/{id}`, `GET/PUT /users/{id}/apps` | Admins manage family members, their roles and the apps they can use. Family Hub and the box's own Box Desktop both use these. An admin can't remove their own admin role or turn off their own account, a child can't be an admin, and the box always keeps one active admin. `DELETE` is for good and takes only an account that is already turned off; what the member shared stays in the apps |
+| `GET/POST /users`, `PATCH/DELETE /users/{id}`, `GET/PUT /users/{id}/apps` | Admins manage family members, their roles and the apps they can use. General Settings and the box's own Box Desktop both use these. An admin can't remove their own admin role or turn off their own account, a child can't be an admin, and the box always keeps one active admin. `DELETE` is for good and takes only an account that is already turned off; what the member shared stays in the apps |
 | `GET /users/children`, `GET/PATCH /users/children/{id}`, `PUT /users/children/{id}/apps`, `POST /users/children/{id}/seen`, `POST /users/children/{id}/changes` | Guardians view and manage their children, including level, quiet hours, apps, change history and which updates each guardian has seen. These routes are unavailable to everyone else, including admins. |
 | `GET/POST /auth/me/ai-keys`, `DELETE /auth/me/ai-keys/{id}` | A member's keys for their own AI apps, when an admin turned AI apps (`mcp`) on for them: listed, made (the key is shown once; only its hash is kept) and removed. Never for a child |
 | `POST /auth/ai-keys/token` | The box's MCP service trades a member's key, with its own secret (`MCP_SERVICE_KEY_FILE`), for a 15-minute token as that member. Without the secret a key gets nothing, so no one can skip the service |
@@ -238,4 +238,4 @@ covered by the licence: see [TRADEMARKS.md](TRADEMARKS.md).
 ## Related projects
 
 The box is [ZOOMRIYA OS](https://github.com/zoomriya/zoomriya-os); the apps
-and Family Hub are in zoomriya-apps (private).
+and General Settings are in zoomriya-apps (private).

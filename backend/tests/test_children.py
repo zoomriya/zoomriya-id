@@ -1,4 +1,4 @@
-"""Children's accounts, their guardians and their pages (Hub-Design.md §1)."""
+"""Children's accounts, their guardians and their pages."""
 
 from __future__ import annotations
 

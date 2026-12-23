@@ -390,12 +390,6 @@ def logout(
     return {"message": "Logged out"}
 
 
-def _this_session(request: Request) -> str | None:
-    """The session asking: its token's, or the cookie's for an older token."""
-    cookie = request.cookies.get(SESSION_COOKIE_NAME)
-    return request.state.session_id or (sessions.session_id(cookie) if cookie else None)
-
-
 @router.get("/me/sessions")
 def my_sessions(
     request: Request,
@@ -403,7 +397,7 @@ def my_sessions(
     current_user: User = Depends(get_current_user),
 ) -> list[dict[str, object]]:
     """Where you're signed in, the last used first; ``current`` is this device."""
-    this = _this_session(request)
+    this = sessions.asking(request)
     return [sessions.view(row, this) for row in sessions.list_of(db, current_user)]
 
 
@@ -466,7 +460,7 @@ class PasswordChangeRequest(BaseModel):
     new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256)
 
 
-#: How far back a child's dashboard shows their guardians' changes.
+#: How far back a child's General Settings shows their guardians' changes.
 CHANGES_SHOWN_DAYS = 14
 
 
@@ -495,7 +489,7 @@ def _serialize_me(user: User, db: Session) -> dict[str, object]:
         "avatar_version": user.avatar_ref,
         # The apps this member may open (the app switcher reads this).
         "apps": identity.apps_for(db, user),
-        # Child, teen or adult; and the children whose pages Family Hub's
+        # Child, teen or adult; and the children whose pages General Settings'
         # sidebar lists for a guardian.
         "level": identity.level_of(user),
         "children": [

@@ -1,4 +1,4 @@
-"""Quiet hours: when a child's apps go quiet (Hub-Design.md §1.3, decision H7).
+"""Quiet hours: when a child's apps go quiet (decision H7).
 
 Box-wide, per child, kept by ZOOMRIYA ID and passed in the family directory
 (``quiet_hours``), so every app reads the same times. Each app decides what

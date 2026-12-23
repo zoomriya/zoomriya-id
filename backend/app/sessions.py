@@ -29,6 +29,7 @@ from fastapi import Request
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from zoomriya_identity.identity import SESSION_COOKIE_NAME
 
 from app.activity import address_of
 from app.config import settings
@@ -136,6 +137,24 @@ def end_now(db: Session, user: User, row: SignedIn) -> None:
     db.refresh(user)
 
 
+def asking(request: Request) -> str | None:
+    """The session asking: its token's, or the cookie's for an older token."""
+    cookie = request.cookies.get(SESSION_COOKIE_NAME)
+    return getattr(request.state, "session_id", None) or (session_id(cookie) if cookie else None)
+
+
+def everyone(db: Session) -> list[tuple[User, SignedIn]]:
+    """Every member's devices signed in now, the last used first: for the
+    admins, who must know what reaches the box."""
+    rows = db.execute(
+        select(SignedIn, User)
+        .join(User, User.id == SignedIn.user_id)
+        .where(SignedIn.ended_at.is_(None))
+        .order_by(SignedIn.last_used_at.desc(), SignedIn.id)
+    ).all()
+    return [(user, row) for row, user in rows if is_on(row, user)]
+
+
 def list_of(db: Session, user: User) -> list[SignedIn]:
     """Where the member is signed in now, the last used first."""
     rows = db.execute(
@@ -198,6 +217,14 @@ def in_words(row: SignedIn) -> str:
     return where or "a device"
 
 
+def online(row: SignedIn) -> bool:
+    """In use now: an open page renews its token shortly before the token
+    runs out, so a session renewed within one token's life is on a screen
+    somewhere. Closed, it stays online until that time is up."""
+    window = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES + 1)
+    return row.last_used_at > _now() - window
+
+
 def view(row: SignedIn, current: str | None) -> dict[str, object]:
     # Through the box itself (ZOOMRIYA Connect) there's no address to show.
     own = row.address in (None, "127.0.0.1", "::1", "unknown")
@@ -208,4 +235,5 @@ def view(row: SignedIn, current: str | None) -> dict[str, object]:
         "signed_in_at": row.created_at.isoformat(),
         "last_used_at": row.last_used_at.isoformat(),
         "current": row.id == current,
+        "online": online(row),
     }

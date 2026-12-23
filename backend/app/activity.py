@@ -1,7 +1,7 @@
 """The family's activity, for admins (Solutions Design decision 28): who
 signed in, and when a password was wrong; second steps, passwords, accounts and
 their apps, AI keys; and what apps report: new devices, share links and
-setting changes. Admins read it in Family Hub's Activity and Box Desktop's Log
+setting changes. Admins read it in General Settings' Activity and Box Desktop's Log
 Center. Kept 90 days.
 
 Recording never fails what it records: a problem writing it is logged and
