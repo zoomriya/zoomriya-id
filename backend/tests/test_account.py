@@ -232,6 +232,8 @@ def test_preferences_default_then_follow_the_account(account: dict[str, Any]) ->
     # Leaving a field out keeps it; null goes back to the default.
     kept = client.patch(f"{API}/auth/me/preferences", headers=headers, json={"language": "en"})
     assert kept.json()["preferences"] == {"theme": "fjord", "language": "en"}
+    system = client.patch(f"{API}/auth/me/preferences", headers=headers, json={"theme": "system"})
+    assert system.json()["preferences"]["theme"] == "system"
     cleared = client.patch(f"{API}/auth/me/preferences", headers=headers, json={"theme": None})
     assert cleared.json()["preferences"]["theme"] is None
 
