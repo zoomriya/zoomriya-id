@@ -6,6 +6,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterator
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -120,3 +121,51 @@ def test_a_restore_from_a_backup_is_written_down(make_user) -> None:
         and line["source"] == "The box"
         for line in lines
     )
+
+
+def test_a_line_written_many_times_in_a_day_comes_once(make_user) -> None:
+    admin, member = make_user(role="admin"), make_user()
+    noon = datetime.now(UTC).replace(hour=17, minute=0, second=0, microsecond=0)
+
+    def line(what: str, at: datetime) -> Activity:
+        return Activity(at=at, kind="sign-in", member_id=member.id, what=what, source="ZOOMRIYA ID")
+
+    with SessionLocal() as db:
+        db.add(line("Signed in", noon - timedelta(days=2)))
+        db.flush()
+        for n in range(3):
+            db.add(line("Signed in", noon - timedelta(days=1, minutes=3 - n)))
+            db.flush()
+            db.add(line(f"Signed out a device: {n}", noon - timedelta(days=1)))
+            db.flush()
+        db.commit()
+    with closing(TestClient(app)) as client:
+        headers = auth_headers(admin)
+
+        def page(number: int) -> dict:
+            query = {"member": member.id, "page": number}
+            answer = client.get(f"{API}/users/activity/days", params=query, headers=headers)
+            assert answer.status_code == 200, answer.text
+            return answer.json()
+
+        first = page(1)
+        assert [(one["what"], one["times"]) for one in first["activity"]] == [
+            ("Signed out a device: 2", 1),
+            ("Signed in", 3),
+            ("Signed out a device: 1", 1),
+            ("Signed out a device: 0", 1),
+            ("Signed in", 1),
+        ]
+        assert first["total"] == 5
+        with SessionLocal() as db:
+            for n in range(18):
+                db.add(line(f"Signed out a device: more {n}", noon))
+            db.commit()
+        assert len(page(1)["activity"]) == first["size"] == 20
+        assert len(page(2)["activity"]) == 3
+        # Fewer pages than asked for: the last one there is.
+        assert page(9)["page"] == 2
+        wrong = client.get(f"{API}/users/activity/days?kind=nothing", headers=headers)
+        assert wrong.status_code == 400
+        mine = client.get(f"{API}/users/activity/days", headers=auth_headers(member))
+        assert mine.status_code == 403
