@@ -162,27 +162,6 @@ class UserAppAccess(TimestampMixin, Base):
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
 
-class AiKey(Base):
-    """A key a member made for one of their own AI apps (``mcp``): the box's
-    MCP service trades it for a short-lived access token as that member.
-    Only its hash is kept; the member sees the key once, when it's made."""
-
-    __tablename__ = "ai_keys"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    #: The member's name for it ("Claude on my laptop").
-    name: Mapped[str] = mapped_column(String(60), nullable=False)
-    #: sha256 of the key, hex.
-    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
-    #: Its first characters, to tell keys apart in the list.
-    prefix: Mapped[str] = mapped_column(String(16), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
 class Guardian(TimestampMixin, Base):
     """A parent or guardian of a child's account: one or two per child.
 
@@ -226,7 +205,7 @@ class ChildChange(Base):
 
 class Activity(Base):
     """The family's activity, for admins (decision 28): sign-ins (and wrong
-    passwords), second steps, passwords, accounts and their apps, AI keys;
+    passwords), second steps, passwords, accounts and their apps;
     and what apps report: new devices, share links, setting changes. Kept 90
     days (``app.activity``)."""
 
@@ -234,7 +213,7 @@ class Activity(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
-    # sign-in, sign-in-failed, second-step, password, account, ai-key, device,
+    # sign-in, sign-in-failed, second-step, password, account, device,
     # share-link, setting (app.activity.KINDS).
     kind: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     # Whose it is, and who did it (an admin, for an account change); either

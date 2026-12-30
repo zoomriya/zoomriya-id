@@ -257,7 +257,7 @@ APP_NAMES = {
     "tracker": "Family Tracker",
     "planner": "Family Planner",
     "health": "Family Health",
-    "inbox": "Family Inbox",
+    "inbox": "Inbox",
     "myira": "Myira",
 }
 
@@ -607,7 +607,7 @@ def delete_user(
     current_user: User = Depends(require_admin),
 ) -> None:
     """Delete an account for good: the password, the photo, the app switches,
-    the guardians, the AI keys. Only one that is already turned off, so it
+    the guardians. Only one that is already turned off, so it
     takes two decisions and nobody is signed in. What they added to an app
     stays there, under the app's own rules. The username is free again, and a
     new account with it is someone new: ids are never used twice."""

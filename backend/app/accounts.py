@@ -196,33 +196,16 @@ def _overrides(db: Session, user_id: int) -> dict[str, bool]:
     return {app: enabled for app, enabled in rows}
 
 
-#: Off until the admin switches them on for a member: the member's own AI
-#: apps reaching the family's apps through the box's MCP service. Never for
-#: a child's account.
-OFF_BY_DEFAULT = frozenset({"mcp"})
-NEVER_FOR_CHILDREN = frozenset({"mcp"})
-
-
-def _enabled(app: str, overrides: dict[str, bool], user: User) -> bool:
-    if user.is_child and app in NEVER_FOR_CHILDREN:
-        return False
-    return overrides.get(app, app not in OFF_BY_DEFAULT)
-
-
 def apps_for(db: Session, user: User) -> list[str]:
     """The apps this member may open, in install order (the token's ``apps``)."""
     overrides = _overrides(db, int(user.id))
-    return [app for app in settings.INSTALLED_APPS if _enabled(app, overrides, user)]
+    return [app for app in settings.INSTALLED_APPS if overrides.get(app, True)]
 
 
 def app_access(db: Session, user: User) -> list[dict[str, Any]]:
     """Settings -> Family: one switch per app the admin can turn off."""
     overrides = _overrides(db, int(user.id))
-    return [
-        {"app": app, "enabled": _enabled(app, overrides, user)}
-        for app in switchable_apps()
-        if not (user.is_child and app in NEVER_FOR_CHILDREN)
-    ]
+    return [{"app": app, "enabled": overrides.get(app, True)} for app in switchable_apps()]
 
 
 def set_app_access(db: Session, user: User, app: str, enabled: bool) -> None:
@@ -234,8 +217,6 @@ def set_app_access(db: Session, user: User, app: str, enabled: bool) -> None:
     """
     if app not in switchable_apps():
         raise ValueError(f"{app} can't be switched on or off")
-    if enabled and user.is_child and app in NEVER_FOR_CHILDREN:
-        raise ValueError(f"{app} is never on for a child's account")
     row = db.get(UserAppAccess, (int(user.id), app))
     if row is None:
         db.add(UserAppAccess(user_id=int(user.id), app=app, enabled=enabled))

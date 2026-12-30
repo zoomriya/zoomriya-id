@@ -59,8 +59,6 @@ The endpoints below are relative to `/id/api/v1`:
 | `GET /users/directory` | List active members for signed-in users and app member lists |
 | `GET/POST /users`, `PATCH/DELETE /users/{id}`, `GET/PUT /users/{id}/apps` | Admins manage family members, their roles and the apps they can use. General Settings and the box's own Box Desktop both use these. An admin can't remove their own admin role or turn off their own account, a child can't be an admin, and the box always keeps one active admin. `DELETE` is for good and takes only an account that is already turned off; what the member shared stays in the apps |
 | `GET /users/children`, `GET/PATCH /users/children/{id}`, `PUT /users/children/{id}/apps`, `POST /users/children/{id}/seen`, `POST /users/children/{id}/changes` | Guardians view and manage their children, including level, quiet hours, apps, change history and which updates each guardian has seen. These routes are unavailable to everyone else, including admins. |
-| `GET/POST /auth/me/ai-keys`, `DELETE /auth/me/ai-keys/{id}` | A member's keys for their own AI apps, when an admin turned AI apps (`mcp`) on for them: listed, made (the key is shown once; only its hash is kept) and removed. Never for a child |
-| `POST /auth/ai-keys/token` | The box's MCP service trades a member's key, with its own secret (`MCP_SERVICE_KEY_FILE`), for a 15-minute token as that member. Without the secret a key gets nothing, so no one can skip the service |
 | `POST /auth/read-token` | Myira's service trades its own secret (`MYIRA_SERVICE_KEY_FILE`) for a 15-minute **read-only** token (`scope: read`) as one member who has Myira, for her digest in the box's free time. The apps take such a token only to list and call tools that change nothing; anything else is refused |
 | `GET /users/{id}/avatar?v=…` | Return a member's profile photo |
 | `GET /health` | Report service health to the service manager |
@@ -74,9 +72,6 @@ readable only by the `zoomriya-id` service account. Both the database and
 directory are in every backup: on ZOOMRIYA OS, the box's own backup seals
 them onto the backup drive with the backup key; elsewhere,
 `deploy/backup.conf` declares them.
-
-`mcp` (a member's own AI apps) is the one app that is off until an admin
-turns it on for a member, and it is never on for a child's account.
 
 **Sessions** (`app/sessions.py`): each sign-in is a row, named by a hash of
 its cookie. Signing out ends that row and nothing else. Ending *another*

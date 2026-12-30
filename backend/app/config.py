@@ -68,11 +68,6 @@ class Settings:
     #: The ZOOMRIYA apps on this box. Every member gets every installed app
     #: unless the admin switches one off (user_app_access).
     INSTALLED_APPS: tuple[str, ...] = field(default_factory=_installed_apps)
-    #: The box's MCP service's own secret: only it may trade a member's AI app
-    #: key for an access token (``POST /auth/ai-keys/token``). Missing: no one may.
-    MCP_SERVICE_KEY_FILE: str = field(
-        default_factory=lambda: os.getenv("MCP_SERVICE_KEY_FILE", "/etc/zoomriya/mcp-service.key")
-    )
     #: Myira's own secret: only it may ask for a member's read-only token, for
     #: its digest in the box's free time (``POST /auth/read-token``). Missing:
     #: no one may.

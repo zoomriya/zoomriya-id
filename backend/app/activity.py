@@ -1,6 +1,6 @@
 """The family's activity, for admins (Solutions Design decision 28): who
 signed in, and when a password was wrong; second steps, passwords, accounts and
-their apps, AI keys; and what apps report: new devices, share links and
+their apps; and what apps report: new devices, share links and
 setting changes. Admins read it in General Settings' Activity and Box Desktop's Log
 Center. Kept 90 days.
 
@@ -26,7 +26,6 @@ SIGN_IN_FAILED = "sign-in-failed"
 SECOND_STEP = "second-step"
 PASSWORD = "password"
 ACCOUNT = "account"
-AI_KEY = "ai-key"
 # Reported by apps (POST /auth/me/activity).
 DEVICE = "device"
 SHARE_LINK = "share-link"
@@ -37,7 +36,6 @@ KINDS = (
     SECOND_STEP,
     PASSWORD,
     ACCOUNT,
-    AI_KEY,
     DEVICE,
     SHARE_LINK,
     SETTING,
