@@ -6,6 +6,9 @@ checks every app shares live in ``zoomriya_identity.identity``.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import logging
 import os
 import secrets
@@ -25,9 +28,9 @@ from cryptography.hazmat.primitives.serialization import (
     PrivateFormat,
     load_pem_private_key,
 )
-from passlib.context import CryptContext
 from zoomriya_identity import identity
 
+from app import keyfiles
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -44,7 +47,22 @@ _ARGON2_PREFIX = f"$argon2id$v=19$m={_ARGON2_MEMORY_KIB},t={_ARGON2_ITERATIONS},
 # keeps a burst of sign-ins well inside it.
 _hashing = threading.BoundedSemaphore(2)
 
-_legacy_context = CryptContext(schemes=["pbkdf2_sha256"])
+_OLD_PREFIX = "$pbkdf2-sha256$"
+
+
+def _old_password_matches(password: str, hashed: str) -> bool:
+    """``$pbkdf2-sha256$<rounds>$<salt>$<checksum>``, base64 with "." for "+"
+    and no padding (passlib's format)."""
+    rounds, salt, checksum = hashed.removeprefix(_OLD_PREFIX).split("$")
+
+    def raw(text: str) -> bytes:
+        return base64.b64decode(text.replace(".", "+") + "=" * (-len(text) % 4), validate=True)
+
+    expected = raw(checksum)
+    if len(expected) != 32:
+        return False
+    made = hashlib.pbkdf2_hmac("sha256", password.encode(), raw(salt), int(rounds))
+    return hmac.compare_digest(made, expected)
 
 
 def hash_password(password: str) -> str:
@@ -67,10 +85,12 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         except (InvalidKey, ValueError):
             return False
         return True
-    try:
-        return _legacy_context.verify(plain_password, hashed_password)
-    except (ValueError, TypeError):
-        return False
+    if hashed_password.startswith(_OLD_PREFIX):
+        try:
+            return _old_password_matches(plain_password, hashed_password)
+        except (ValueError, OverflowError):
+            return False
+    return False
 
 
 def needs_rehash(hashed_password: str) -> bool:
@@ -84,28 +104,16 @@ _key_lock = threading.Lock()
 _signing_key: tuple[str, Ed25519PrivateKey] | None = None
 
 
-def _load_or_create_key(path: Path) -> Ed25519PrivateKey:
-    """Read the key, or create it on first start (readable by this user only).
+def _new_key() -> bytes:
+    logger.info("Making the ZOOMRIYA ID signing key")
+    return Ed25519PrivateKey.generate().private_bytes(
+        Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()
+    )
 
-    ``O_EXCL`` makes concurrent API workers agree on one key: whoever loses
-    the race reads the winner's file.
-    """
-    try:
-        key = load_pem_private_key(path.read_bytes(), password=None)
-    except FileNotFoundError:
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        new_key = Ed25519PrivateKey.generate()
-        pem = new_key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
-        try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            return _load_or_create_key(path)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(pem)
-            handle.flush()
-            os.fsync(handle.fileno())
-        logger.info("Created the ZOOMRIYA ID signing key at %s", path)
-        return new_key
+
+def _load_or_create_key(path: Path) -> Ed25519PrivateKey:
+    """Read the key, or create it on first start (readable by this user only)."""
+    key = load_pem_private_key(keyfiles.read_or_create(path, _new_key), password=None)
     if not isinstance(key, Ed25519PrivateKey):
         raise ValueError(f"{path} is not an Ed25519 private key")
     return key
@@ -130,14 +138,14 @@ def public_keys() -> dict[str, Any]:
 # --- tokens -------------------------------------------------------------------
 
 
-def _sign(claims: dict[str, Any]) -> str:
+def sign(claims: dict[str, Any]) -> str:
     kid, key = signing_key()
     return jwt.encode(claims, key, algorithm=identity.ALGORITHM, headers={"kid": kid})
 
 
 def sign_event(claims: dict[str, Any]) -> str:
     """Sign an identity event (``identity.signed_member_event`` builds the claims)."""
-    return _sign(claims)
+    return sign(claims)
 
 
 def create_access_token(
@@ -169,13 +177,13 @@ def create_access_token(
         claims["scope"] = scope
     if session is not None:
         claims["sid"] = session
-    return _sign(claims)
+    return sign(claims)
 
 
 def create_session_token(user_id: int, token_version: int) -> str:
     """The long-lived cookie that renews access tokens; useless anywhere else."""
     now = datetime.now(UTC)
-    return _sign(
+    return sign(
         {
             "iss": identity.ISSUER,
             "aud": identity.SESSION_AUDIENCE,
@@ -189,15 +197,21 @@ def create_session_token(user_id: int, token_version: int) -> str:
     )
 
 
-def _our_keys() -> dict[str, Any]:
+def our_keys() -> dict[str, Any]:
     kid, key = signing_key()
     return {kid: key.public_key()}
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
     """Check an access token. Claims are untyped JSON values, hence ``Any``."""
-    return identity.verify_token(token, _our_keys())
+    return identity.verify_token(token, our_keys())
 
 
 def decode_session_token(token: str) -> dict[str, Any]:
-    return identity.verify_token(token, _our_keys(), audience=identity.SESSION_AUDIENCE)
+    return identity.verify_token(token, our_keys(), audience=identity.SESSION_AUDIENCE)
+
+
+def verify_own(token: str, audience: str) -> dict[str, Any]:
+    """Claims of a token only ZOOMRIYA ID itself reads (tickets, trusted and
+    known devices); ``jwt.InvalidTokenError`` when it isn't a good one."""
+    return identity.verify_token(token, our_keys(), audience=audience)

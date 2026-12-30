@@ -1,8 +1,8 @@
 """ZOOMRIYA ID's accounts and the admin's per-app switches.
 
 The same tables Photos had (``users``, ``user_app_access``), so the accounts
-move over with the same ids, password hashes and token versions
-(``python -m app.import_from_photos``) and nobody is signed out.
+moved over with the same ids, password hashes and token versions
+and nobody was signed out.
 """
 
 from collections.abc import Sequence

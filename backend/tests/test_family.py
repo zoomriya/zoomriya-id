@@ -388,3 +388,54 @@ def test_a_deleted_guardian_leaves_the_child_needing_one(client, family) -> None
         with SessionLocal() as db:
             db.execute(delete(User).where(User.id == child["id"]))
             db.commit()
+
+
+# --- an admin's own password ----------------------------------------------------
+
+
+def test_your_own_password_needs_the_one_you_use(family: dict[str, Any]) -> None:
+    admin = family["admin"]
+    here, elsewhere = TestClient(app), TestClient(app)
+    tokens = [
+        c.post(
+            f"{API}/auth/login", json={"username": admin.username, "password": TEST_PASSWORD}
+        ).json()["access_token"]
+        for c in (here, elsewhere)
+    ]
+    headers = {"Authorization": f"Bearer {tokens[0]}"}
+    url = f"{API}/users/{admin.id}"
+    without = here.patch(url, headers=headers, json={"password": "brand-new-pass"})
+    assert without.status_code == 400
+    wrong = {"password": "brand-new-pass", "current_password": "not-it", "display_name": "New"}
+    assert here.patch(url, headers=headers, json=wrong).status_code == 400
+    assert here.get(f"{API}/auth/me", headers=headers).json()["display_name"] != "New"
+
+    right = {"password": "brand-new-pass", "current_password": TEST_PASSWORD}
+    assert here.patch(url, headers=headers, json=right).status_code == 200
+    # This device renews its token and goes on; the other is signed out.
+    assert here.post(f"{API}/auth/refresh").status_code == 200
+    assert elsewhere.post(f"{API}/auth/refresh").status_code == 401
+    assert (
+        TestClient(app)
+        .get(f"{API}/auth/me", headers={"Authorization": f"Bearer {tokens[1]}"})
+        .status_code
+        == 401
+    )
+
+
+def test_signing_in_ignores_capitals_and_spaces(family: dict[str, Any]) -> None:
+    name = family["member"].username
+    for typed in (name.capitalize(), name.upper(), f" {name} "):
+        answer = TestClient(app).post(
+            f"{API}/auth/login", json={"username": typed, "password": TEST_PASSWORD}
+        )
+        assert answer.status_code == 200, typed
+
+
+def test_two_accounts_never_differ_only_by_capitals(family: dict[str, Any]) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    db = family["db"]
+    db.add(build_user(family["member"].username.upper()))
+    with pytest.raises(IntegrityError):
+        db.commit()

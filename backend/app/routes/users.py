@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from zoomriya_identity import identity as id_format
 from zoomriya_identity import levels, quiet_hours
@@ -38,12 +39,14 @@ from app.db import get_db
 from app.deps import get_current_user, require_admin
 from app.models import ROLE_ADMIN, ROLE_FAMILY, User
 from app.password_rules import MIN_PASSWORD_LENGTH
+from app.routes.auth import password_again
 from app.security import hash_password
 
 router = APIRouter()
 
 #: The oldest birth year an account can have.
 EARLIEST_BIRTH_YEAR = 1900
+TAKEN = "That username is already taken"
 
 
 class UserCreateRequest(BaseModel):
@@ -73,6 +76,8 @@ class UserUpdateRequest(BaseModel):
     kind: Literal["adult", "child"] | None = None
     guardian_ids: list[int] | None = None
     role: Literal["admin", "family"] | None = None
+    # With ``password`` for your own account: the one you use now.
+    current_password: str | None = Field(default=None, max_length=256)
     # With ``password`` for someone else: as on create.
     temporary: bool = True
 
@@ -185,15 +190,6 @@ def _other_active_admins(db: Session, user: User) -> int:
                 User.role == ROLE_ADMIN, User.is_active.is_(True), User.id != user.id
             )
         ).scalar_one()
-    )
-
-
-def _username_taken(db: Session, username: str) -> bool:
-    return (
-        db.execute(
-            select(User.id).where(func.lower(User.username) == username.lower()).limit(1)
-        ).scalar_one_or_none()
-        is not None
     )
 
 
@@ -460,8 +456,8 @@ def create_user(
     username = payload.username.strip()
     if not username or any(char.isspace() for char in username):
         raise HTTPException(status_code=400, detail="Username can't contain spaces")
-    if _username_taken(db, username):
-        raise HTTPException(status_code=409, detail="That username is already taken")
+    if identity.by_username(db, username) is not None:
+        raise HTTPException(status_code=409, detail=TAKEN)
     password_rules.check(payload.password, username, payload.display_name)
     birth_year = _checked_birth_year(payload.birth_year)
     is_child = payload.kind == "child"
@@ -481,7 +477,11 @@ def create_user(
         token_version=0,
     )
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        # Two people adding the same name at once: the first got it.
+        raise HTTPException(status_code=409, detail=TAKEN) from exc
     identity.set_guardians(db, user, guardian_ids)
     db.commit()
     db.refresh(user)
@@ -510,6 +510,13 @@ def update_user(
     was_active, old_version = user.is_active, user.token_version
     was_role = user.role
     password_set = "password" in provided and payload.password is not None
+    if (
+        password_set
+        and user.id == current_user.id
+        # Checked first, before anything changes.
+        and not password_again(db, user, payload.current_password or "", request)
+    ):
+        raise _bad("Your current password is not correct")
 
     if "display_name" in provided:
         user.display_name = (payload.display_name or "").strip() or None
@@ -561,6 +568,9 @@ def update_user(
         user.password_temporary = user.id != current_user.id and payload.temporary
         if user.id != current_user.id:
             user.token_version += 1
+        else:
+            # Your other devices are signed out; this one moves along.
+            sessions.end_others(db, user, sessions.asking(request))
     if not (user.role == ROLE_ADMIN and user.is_active) and not _other_active_admins(db, user):
         raise _bad("The box needs at least one admin")
 

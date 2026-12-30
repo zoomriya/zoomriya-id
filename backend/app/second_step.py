@@ -27,6 +27,7 @@ from zoomriya_identity import identity
 
 from app import mail, sealing
 from app.models import User
+from app.security import sign, verify_own
 
 DIGITS = 6
 CODE_MINUTES = 10
@@ -100,26 +101,40 @@ def masked(address: str) -> str:
     return f"{name[:1]}•••@{domain}"
 
 
-def send_code(db: Session, user: User, use: str, to: str) -> None:
+def send_code(db: Session, user: User, use: str, to: str, *, pending: str | None = None) -> None:
     """A new code to ``to``, in the member's language. The one before stops
-    working. TooSoon when one went out moments ago; mail.MailError when the
-    email couldn't be sent (nothing is kept then)."""
+    working. ``pending``: the address being set up, kept with its code.
+    TooSoon when one went out moments ago; mail.MailError when the email
+    couldn't be sent (nothing is kept then)."""
+    account = mail.account_of(db)
+    # Locked, so pressing twice sends one email.
+    db.refresh(user, with_for_update=True)
     now = _now()
     sent = _aware(user.second_step_code_sent)
     if sent is not None and (now - sent).total_seconds() < RESEND_SECONDS:
         raise TooSoon(RESEND_SECONDS - int((now - sent).total_seconds()))
     code = str(secrets.randbelow(10**DIGITS)).zfill(DIGITS)
     words = _WORDS.get(user.language or "en", _WORDS["en"])
-    mail.send(
-        db,
-        to,
-        words["subject"].format(code=code),
-        words[use].format(code=code, minutes=CODE_MINUTES),
-    )
+    user.second_step_code_sent = now
+    # Committed before the email server is asked: it may take a while, and the
+    # database connection is free for others meanwhile.
+    db.commit()
+    try:
+        mail.send(
+            account,
+            to,
+            words["subject"].format(code=code),
+            words[use].format(code=code, minutes=CODE_MINUTES),
+        )
+    except mail.MailError:
+        user.second_step_code_sent = sent
+        db.commit()
+        raise
+    if pending is not None:
+        user.second_step_email_pending = pending
     user.second_step_code = _hash(user.id, use, code)
     user.second_step_code_use = use
     user.second_step_code_until = now + timedelta(minutes=CODE_MINUTES)
-    user.second_step_code_sent = now
     db.add(user)
     db.commit()
 
@@ -162,7 +177,9 @@ def view(db: Session, user: User) -> dict[str, object]:
 
 
 def clear(user: User) -> None:
-    """The step off: no address, no code waiting."""
+    """The step off: no address, no code waiting, and no device trusted from
+    before if it is turned on again."""
+    user.second_step_mark = secrets.token_hex(16)
     user.second_step_email = None
     user.second_step_email_pending = None
     forget_code(user)
@@ -171,21 +188,9 @@ def clear(user: User) -> None:
 # --- tickets and trusted devices ------------------------------------------------
 
 
-def _sign(claims: dict[str, Any]) -> str:
-    from app.security import _sign as sign
-
-    return sign(claims)
-
-
-def _verify(token: str, audience: str) -> dict[str, Any]:
-    from app.security import _our_keys
-
-    return identity.verify_token(token, _our_keys(), audience=audience)
-
-
 def create_ticket(user_id: int, token_version: int) -> str:
     now = _now()
-    return _sign(
+    return sign(
         {
             "iss": identity.ISSUER,
             "aud": TICKET_AUDIENCE,
@@ -200,17 +205,19 @@ def create_ticket(user_id: int, token_version: int) -> str:
 
 def read_ticket(ticket: str) -> dict[str, Any]:
     """The ticket's claims; ``jwt.InvalidTokenError`` when it isn't a good one."""
-    return _verify(ticket, TICKET_AUDIENCE)
+    return verify_own(ticket, TICKET_AUDIENCE)
 
 
 def _address_mark(user: User) -> str:
-    # Changes with the step's address, so moving it ends every trust.
-    return sealing.keyed_hash(f"trust:{user.id}:{user.second_step_email or ''}")[:16]
+    # Changes with the step's address, and each time the step is turned off, so
+    # either ends every trust.
+    mark = f":{user.second_step_mark}" if user.second_step_mark else ""
+    return sealing.keyed_hash(f"trust:{user.id}:{user.second_step_email or ''}{mark}")[:16]
 
 
 def create_trust(user: User) -> str:
     now = _now()
-    return _sign(
+    return sign(
         {
             "iss": identity.ISSUER,
             "aud": TRUST_AUDIENCE,
@@ -229,7 +236,7 @@ def is_trusted(user: User, token: str | None) -> bool:
     if not token:
         return False
     try:
-        claims = _verify(token, TRUST_AUDIENCE)
+        claims = verify_own(token, TRUST_AUDIENCE)
     except jwt.InvalidTokenError:
         return False
     return (

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import String, func, select, update
 from sqlalchemy.orm import Session
 
 from app import activity, mail
@@ -83,6 +83,8 @@ def set_mail(
         password=password,
         from_address=sender,
     )
+    # The email server may take a while: no database connection is held meanwhile.
+    db.commit()
     try:
         mail.check(chosen)
     except mail.MailError as exc:
@@ -108,8 +110,10 @@ def test_mail(
     if not mail.is_address(to):
         raise HTTPException(status_code=400, detail="That doesn't look like an email address.")
     try:
+        account = mail.account_of(db)
+        db.commit()  # Held no longer than needed, as above.
         mail.send(
-            db,
+            account,
             to,
             "ZOOMRIYA test email",
             "This is a test from your ZOOMRIYA Box. Sign-in codes will come from this address.",
@@ -136,6 +140,7 @@ def remove_mail(
             second_step_code_use=None,
             second_step_code_until=None,
             second_step_code_sent=None,
+            second_step_mark=func.md5(func.random().cast(String)),
         )
     )
     db.delete(row)

@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import redis
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from zoomriya_identity import identity, levels, quiet_hours
 from zoomriya_identity import place as places
@@ -36,6 +36,14 @@ logger = logging.getLogger(__name__)
 
 #: A child has one or two guardians (decision H4).
 MAX_GUARDIANS = 2
+
+
+def by_username(db: Session, username: str) -> User | None:
+    """The member of that name, whatever its capitals ("Sarah", as phones
+    type it, is "sarah"); at most one (``uq_users_username_lower``)."""
+    return db.execute(
+        select(User).where(func.lower(User.username) == username.strip().lower())
+    ).scalar_one_or_none()
 
 
 def level_of(user: User) -> str:

@@ -5,7 +5,6 @@ alembic==1.20.0
 cryptography==50.0.2
 fastapi==0.141.1
 httpx==0.28.1
-passlib==1.7.4
 pillow==13.0.0
 psycopg==3.3.5
 psycopg-binary==3.3.5

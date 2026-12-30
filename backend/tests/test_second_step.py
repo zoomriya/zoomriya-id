@@ -436,3 +436,70 @@ def test_the_right_code_forgets_wrong_ones(make_user, outbox) -> None:
     assert _try_code(client, ticket, right).status_code == 200
     row = _row(user)
     assert row.failed_sign_ins == 0 and row.sign_in_locked_until is None
+
+
+def test_a_trusted_device_isnt_after_the_step_was_off(make_user, outbox) -> None:
+    user = make_user()
+    with _client() as client:
+        _turn_on(client, user, outbox)
+    device = _fresh_client()
+    ticket = _login(device, user).json()["ticket"]
+    code = {"ticket": ticket, "code": _code_in(outbox[-1])}
+    assert device.post(f"{API}/auth/login/second-step", json=code).status_code == 200
+    assert _login(device, user).status_code == 200, "trusted: no code"
+    with _client() as client:
+        off = client.post(
+            f"{API}/auth/me/second-step/off",
+            json={"password": TEST_PASSWORD},
+            headers=auth_headers(user),
+        )
+        assert off.status_code == 204
+        _turn_on(client, user, outbox)
+    assert _login(device, user).json()["code"] == "second_step_needed"
+
+
+def test_no_database_connection_is_held_while_an_email_goes_out(
+    make_user, outbox, monkeypatch
+) -> None:
+    from app.db import engine
+
+    user = make_user()
+    held: list[int] = []
+    monkeypatch.setattr(
+        mail, "_deliver", lambda _account, _message: held.append(engine.pool.checkedout())
+    )
+    before = engine.pool.checkedout()
+    with _client() as client:
+        answer = client.post(
+            f"{API}/auth/second-step/setup",
+            json={"password": TEST_PASSWORD, "email": "emma@example.org"},
+            headers=auth_headers(user),
+        )
+    assert answer.status_code == 200 and held == [before]
+
+
+def test_a_failed_email_leaves_the_earlier_address_waiting(make_user, outbox, monkeypatch) -> None:
+    """A code for one address can never turn the step on for another."""
+    user = make_user()
+
+    def setup(client: TestClient, address: str) -> int:
+        return client.post(
+            f"{API}/auth/second-step/setup",
+            json={"password": TEST_PASSWORD, "email": address},
+            headers=auth_headers(user),
+        ).status_code
+
+    def broken(_account, _message) -> None:
+        raise mail.MailError("down")
+
+    with _client() as client:
+        assert setup(client, "emma@example.org") == 200
+        _allow_resend(user)
+        monkeypatch.setattr(mail, "_deliver", broken)
+        assert setup(client, "someone@example.net") == 503
+        done = client.post(
+            f"{API}/auth/second-step/setup/finish",
+            json={"code": _code_in(outbox[-1])},
+            headers=auth_headers(user),
+        )
+    assert done.json()["second_step"]["email"] == "emma@example.org"

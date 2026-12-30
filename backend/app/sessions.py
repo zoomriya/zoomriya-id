@@ -137,6 +137,19 @@ def end_now(db: Session, user: User, row: SignedIn) -> None:
     db.refresh(user)
 
 
+def end_others(db: Session, user: User, sid: str | None) -> None:
+    """Sign the member out everywhere but in the session ``sid``, which renews
+    its token by itself. The caller commits, and publishes USER_REVOKED."""
+    old = user.token_version
+    user.token_version = old + 1
+    if sid is not None:
+        db.execute(
+            update(SignedIn)
+            .where(SignedIn.id == sid, SignedIn.user_id == user.id, SignedIn.ver == old)
+            .values(ver=old + 1)
+        )
+
+
 def asking(request: Request) -> str | None:
     """The session asking: its token's, or the cookie's for an older token."""
     cookie = request.cookies.get(SESSION_COOKIE_NAME)

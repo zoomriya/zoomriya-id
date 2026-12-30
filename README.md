@@ -147,21 +147,6 @@ example, `INSTALLED_APPS=photos,vault` enables those apps. When
 account named `admin` with password `admin123`. It leaves existing accounts
 unchanged. Use this account only in a local development environment.
 
-To import existing Photos accounts on a development machine, stop the
-service first and run:
-
-```bash
-cd backend
-PHOTOS_DATABASE_URL=postgresql+psycopg://zoomriya:root@localhost:5432/zoomriya \
-    .zrvenv/bin/python -m app.import_from_photos
-```
-
-The script looks for the Photos library in its usual location and for the
-signing key at `/data/zoomriya/keys/zoomriya-id-ed25519.pem`. If your
-development machine does not have `/data`, set `PHOTOS_SIGNING_KEY` to the
-key at `data/keys/zoomriya-id-ed25519.pem` in the Photos checkout, and set
-`PHOTOS_LIBRARY_ROOT` to Photos' `STORAGE_ROOT`.
-
 Run each test suite from the repository root:
 
 ```bash
@@ -199,31 +184,6 @@ printf '%s' "$PASSWORD" | sudo systemd-run --quiet --pipe --wait -p User=zoomriy
     -p EnvironmentFile=/etc/zoomriya/id.env -p WorkingDirectory=/opt/zoomriya/id/backend \
     /opt/zoomriya/id/venv/bin/python -m app.first_admin <username>
 ```
-
-## Migrate sign-in from Photos
-
-Use these steps when upgrading a box whose sign-in service was previously
-part of Photos. Run them with the ZOOMRIYA ID release that introduces the
-migration, before a later Photos release removes the columns the import
-needs. If that later release is already installed, import from a backup of
-the Photos database made before the migration.
-
-After migration, members must sign in again. Tokens from before ZOOMRIYA ID
-are not accepted because someone with Photos' old shared secret could have
-created one.
-
-1. Install this service as above (don't start it yet).
-2. Remove `JWT_SECRET_KEY` from `/etc/zoomriya/id.env` if an earlier version
-   of these steps put it there; ZOOMRIYA ID no longer reads it.
-3. `sudo deploy/import-from-photos.sh`: the accounts,
-   app switches, profile photos and signing key, with the same ids.
-4. `sudo systemctl enable --now zoomriya-id.socket zoomriya-id`, then install the gateway's new
-   Caddyfile (`/id/`, and the old `/api/v1/auth/…` and `/api/v1/users/…`
-   addresses passed to ZOOMRIYA ID for one release) and reload it.
-5. Release Photos as usual: its migration `0007` turns `users` into its copy
-   of the members.
-6. Once signing in works: `sudo rm -r /data/zoomriya/keys` (Photos' old copy
-   of the private key, which its container could see).
 
 ## Licence
 

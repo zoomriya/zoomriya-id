@@ -17,7 +17,7 @@ Group=zoomriya-id
 EnvironmentFile=/etc/zoomriya/id.env
 WorkingDirectory=/opt/zoomriya/id/backend
 # Its own small schema, brought up to date before each start.
-ExecStartPre=/opt/zoomriya/id/venv/bin/alembic upgrade head
+ExecStartPre=/opt/zoomriya/id/venv/bin/python -m app.migrate
 # One worker: sign-in is light, and the sign-in limits are counted in-process.
 # It answers on the socket systemd passes (fd 3). The gateway passes the
 # visitor's address on (X-Forwarded-For). A socket has no client address to

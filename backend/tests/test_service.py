@@ -76,10 +76,12 @@ def test_the_command_reads_the_password_and_says_when_accounts_exist(
 
 def test_sign_in_attempts_are_limited_per_address() -> None:
     client = TestClient(app)
-    wrong = {"username": "pytest-nobody", "password": "not-it"}
+    # A different name each time: one name locks sooner (app.sign_in_lock).
     statuses = [
-        client.post(f"{API}/auth/login", json=wrong).status_code
-        for _ in range(settings.RATE_LIMIT_AUTH_REQUESTS + 1)
+        client.post(
+            f"{API}/auth/login", json={"username": f"pytest-nobody-{n}", "password": "not-it"}
+        ).status_code
+        for n in range(settings.RATE_LIMIT_AUTH_REQUESTS + 1)
     ]
     assert statuses[:-1] == [401] * settings.RATE_LIMIT_AUTH_REQUESTS
     assert statuses[-1] == 429

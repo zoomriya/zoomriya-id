@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.db.base import Base, TimestampMixin
@@ -16,6 +16,8 @@ ROLE_FAMILY = "family"
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
+    # "Sarah" and "sarah" are one name, for signing in too.
+    __table_args__ = (Index("uq_users_username_lower", text("lower(username)"), unique=True),)
 
     # The id every app knows the member by (the token's ``sub``).
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -68,6 +70,9 @@ class User(TimestampMixin, Base):
     # While it's being turned on (or moved), the new address waits here for its
     # first code.
     second_step_email_pending: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    # Part of what trusts a device for the step, made new each time the step is
+    # turned off: a device trusted before isn't trusted when it's on again.
+    second_step_mark: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # The code sent last, as a keyed hash; what it's for (check, setup); until when.
     second_step_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
     second_step_code_use: Mapped[str | None] = mapped_column(String(16), nullable=True)

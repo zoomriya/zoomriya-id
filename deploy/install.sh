@@ -7,7 +7,6 @@
 # folder (/data/zoomriya-id) and its unit. It doesn't start anything; then:
 #
 #   sudo deploy/setup.sh                       # only what's missing; safe again
-#   sudo deploy/import-from-photos.sh          # a box with accounts in Photos
 #   sudo systemctl enable --now zoomriya-id.socket zoomriya-id
 #   printf '%s' "$PASSWORD" | ...app.first_admin <username>   # README
 #

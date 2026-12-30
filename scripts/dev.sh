@@ -7,11 +7,6 @@
 #
 # Needs its own database once:
 #   sudo -u postgres createdb -O zoomriya zoomriya_id
-# and, on a machine whose Photos already has accounts, moves them over once:
-#   cd backend && \
-#     PHOTOS_DATABASE_URL=postgresql+psycopg://zoomriya:root@localhost:5432/zoomriya \
-#     PHOTOS_LIBRARY_ROOT=<Photos' library> PHOTOS_SIGNING_KEY=<Photos' key> \
-#     .zrvenv/bin/python -m app.import_from_photos
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"

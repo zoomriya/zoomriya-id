@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -141,13 +143,116 @@ def test_the_lock_is_written_in_the_familys_activity(make_user) -> None:
     assert "Sign-in locked for 15 minutes after 5 wrong passwords" in lines
 
 
-def test_a_name_that_isnt_a_member_never_locks() -> None:
+def test_a_name_that_isnt_a_member_answers_the_same(make_user) -> None:
+    """Which names exist doesn't show, not even by which ones lock."""
+
+    def answers(name: str) -> list[tuple[int, str]]:
+        client = TestClient(app)
+        got = [
+            client.post(
+                f"{API}/auth/login",
+                json={"username": name, "password": WRONG},
+                headers={"X-Forwarded-For": f"10.0.1.{n}"},
+            )
+            for n in range(6)
+        ]
+        return [(r.status_code, r.json()["detail"]) for r in got]
+
+    nobody = answers(f"pytest-nobody-{uuid.uuid4().hex[:8]}")
+    assert nobody == answers(make_user().username)
+    assert [code for code, _ in nobody] == [401] * 4 + [429] * 2
+
+
+def test_tries_that_arrive_together_are_all_counted(make_user, monkeypatch) -> None:
+    user = make_user()
+    checked = []
+    monkeypatch.setattr(
+        "app.routes.auth.verify_password", lambda *_: (checked.append(1), time.sleep(0.05))[0]
+    )
     client = TestClient(app)
-    for _ in range(6):
-        response = client.post(
-            f"{API}/auth/login", json={"username": "pytest-nobody", "password": WRONG}
+    codes: list[int] = []
+
+    def try_one(number: int) -> None:
+        answer = client.post(
+            f"{API}/auth/login",
+            json={"username": user.username, "password": WRONG},
+            headers={"X-Forwarded-For": f"10.0.0.{number}"},
         )
-        assert response.status_code == 401
+        codes.append(answer.status_code)
+
+    threads = [threading.Thread(target=try_one, args=(n,)) for n in range(24)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(checked) == 5, "only five passwords were looked at"
+    assert sorted(codes) == [401] * 4 + [429] * 20
+
+
+def test_strangers_cant_lock_out_a_device_signed_in_on_before(make_user) -> None:
+    user = make_user()
+    own = TestClient(app)
+    assert _login(own, user, TEST_PASSWORD).status_code == 200
+    stranger = TestClient(app)
+    for _ in range(5):
+        last = _login(stranger, user, WRONG)
+    assert last.status_code == 429
+    assert _login(TestClient(app), user, TEST_PASSWORD).status_code == 429
+    # Their own device still gets in, and still has only five tries itself.
+    assert _login(own, user, TEST_PASSWORD).status_code == 200
+    for _ in range(5):
+        last = _login(own, user, WRONG)
+    assert last.status_code == 429
+    assert _login(own, user, TEST_PASSWORD).status_code == 429
+
+
+def test_another_members_device_isnt_known(make_user) -> None:
+    client = TestClient(app)
+    assert _login(client, make_user(), TEST_PASSWORD).status_code == 200
+    victim = make_user()
+    for _ in range(5):
+        _login(client, victim, WRONG)
+    assert _row(victim).sign_in_locked_until is not None
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "refused"),
+    [
+        ("/auth/me/confirm-password", {"password": WRONG}, 401),
+        ("/auth/me/second-step/off", {"password": WRONG}, 400),
+        ("/auth/second-step/setup", {"password": WRONG, "email": "a@b.example"}, 400),
+        (
+            "/auth/me/password",
+            {"current_password": WRONG, "new_password": "another-pass-88"},
+            400,
+        ),
+    ],
+)
+def test_wrong_passwords_while_signed_in_are_counted(make_user, path, body, refused) -> None:
+    user = make_user()
+    client = TestClient(app)
+    codes = [client.post(API + path, json=body, headers=auth_headers(user)).status_code]
+    codes += [
+        client.post(API + path, json=body, headers=auth_headers(user)).status_code for _ in range(4)
+    ]
+    assert codes == [refused] * 4 + [429]
+    right = client.post(
+        f"{API}/auth/me/confirm-password",
+        json={"password": TEST_PASSWORD},
+        headers=auth_headers(user),
+    )
+    assert right.status_code == 429
+    # Only these pages: signing in has its own count.
+    assert _login(TestClient(app), user, TEST_PASSWORD).status_code == 200
+
+
+def test_a_wrong_password_says_so_while_signed_in(make_user) -> None:
+    answer = TestClient(app).post(
+        f"{API}/auth/me/confirm-password",
+        json={"password": WRONG},
+        headers=auth_headers(make_user()),
+    )
+    assert answer.status_code == 401 and answer.json()["code"] == "wrong_password"
 
 
 def test_an_admin_setting_a_new_password_lifts_the_lock(make_user) -> None:

@@ -8,11 +8,19 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 from zoomriya_identity.identity import AUTH_COOKIE_NAME, SESSION_COOKIE_NAME
 
+from app.config import settings
 from app.db import get_db
 from app.models import SignedIn, User
 from app.security import decode_access_token
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+#: What a read-only token (Myira's, app.routes.read_tokens) may ask ZOOMRIYA
+#: ID itself: who the member is, and the family's names. Nothing else, and
+#: never a change.
+READ_ONLY_PATHS = frozenset(
+    {f"{settings.api_prefix}/auth/me", f"{settings.api_prefix}/users/directory"}
+)
 
 __all__ = [
     "AUTH_COOKIE_NAME",
@@ -52,6 +60,12 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
         ) from None
+
+    # Any token with a scope is for less than everything.
+    if payload.get("scope") is not None and not (
+        request.method == "GET" and request.url.path in READ_ONLY_PATHS
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This sign-in only reads")
 
     user = db.get(User, user_id)
     if user is None or not user.is_active:

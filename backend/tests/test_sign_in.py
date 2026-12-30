@@ -333,7 +333,10 @@ def test_hash_parameters() -> None:
 
 def test_old_pbkdf2_hash_is_replaced_at_sign_in(make_user) -> None:
     user = make_user()
-    old = security._legacy_context.hash(TEST_PASSWORD)
+    # TEST_PASSWORD, as the first releases kept it (made with passlib).
+    old = "$pbkdf2-sha256$29000$OIfQWivl/B/DeO/d23uvFQ$5xeLMDhHITYQAPrsMQkJu8JA6sIO1BIZh32RZb3Q7Ss"
+    assert not security.verify_password("another", old)
+    assert not security.verify_password(TEST_PASSWORD, "$pbkdf2-sha256$29000$broken")
     with SessionLocal() as db:
         db.get(User, user.id).hashed_password = old
         db.commit()

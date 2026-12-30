@@ -146,13 +146,17 @@ def _deliver(chosen: Account, message: EmailMessage) -> None:
             pass
 
 
-def send(db: Session, to: str, subject: str, body: str) -> None:
-    """One plain-text email through the family's account; MailError when it
-    isn't set up or doesn't work."""
+def account_of(db: Session) -> Account:
+    """The family's account; MailError when it isn't set up."""
     row = stored(db)
     if row is None:
         raise MailError("The family's email isn't set up.")
-    chosen = account(row)
+    return account(row)
+
+
+def send(chosen: Account, to: str, subject: str, body: str) -> None:
+    """One plain-text email; MailError when it doesn't work. It can take up to
+    TIMEOUT_SECONDS, so the caller holds no database connection meanwhile."""
     message = EmailMessage()
     message["From"] = formataddr((SENDER_NAME, chosen.from_address))
     message["To"] = to

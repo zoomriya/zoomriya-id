@@ -17,13 +17,11 @@ from __future__ import annotations
 import argparse
 import sys
 
-from sqlalchemy import select
 from zoomriya_identity import identity as id_format
 
-from app import accounts as identity
-from app import activity, password_rules, second_step, sign_in_lock
+from app import accounts, activity, password_rules, second_step, sign_in_lock
 from app.db import SessionLocal
-from app.models import ROLE_ADMIN, User
+from app.models import ROLE_ADMIN
 from app.password_rules import MIN_PASSWORD_LENGTH, REFUSED, WeakPassword
 from app.security import hash_password
 
@@ -40,9 +38,7 @@ def recover_admin(username: str, password: str) -> bool:
     if not MIN_PASSWORD_LENGTH <= len(password) <= 256:
         raise RecoverRefused(f"The password must be {MIN_PASSWORD_LENGTH} to 256 characters")
     with SessionLocal() as db:
-        user = db.execute(
-            select(User).where(User.username == username.strip())
-        ).scalar_one_or_none()
+        user = accounts.by_username(db, username)
         if user is None or user.role != ROLE_ADMIN or not user.is_active:
             return False
         password_rules.check(password, user.username, user.display_name)
@@ -55,7 +51,7 @@ def recover_admin(username: str, password: str) -> bool:
         db.add(user)
         db.commit()
         db.refresh(user)
-        identity.publish(db, id_format.USER_REVOKED, user)
+        accounts.publish(db, id_format.USER_REVOKED, user)
         activity.record(
             db,
             activity.PASSWORD,

@@ -47,6 +47,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import settings  # noqa: E402
 from app.main import app, limiter  # noqa: E402
+from app.sign_in_lock import tries  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -91,8 +92,10 @@ def _empty_test_redis():
 def _no_rate_limits_between_tests():
     """Every test signs in many times from the same address."""
     limiter.buckets.clear()
+    tries.buckets.clear()
     yield
     limiter.buckets.clear()
+    tries.buckets.clear()
 
 
 @pytest.fixture

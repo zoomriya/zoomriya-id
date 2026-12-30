@@ -19,13 +19,21 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from zoomriya_identity import identity as id_format
 from zoomriya_identity import levels
 
 from app import accounts as identity
-from app import activity, avatars, mail, password_rules, second_step, sessions, sign_in_lock
+from app import (
+    activity,
+    avatars,
+    known_devices,
+    mail,
+    password_rules,
+    second_step,
+    sessions,
+    sign_in_lock,
+)
 from app.config import settings
 from app.db import get_db
 from app.deps import (
@@ -103,11 +111,15 @@ def _no_one() -> str:
 
 
 def _checked_login(db: Session, username: str, password: str, request: Request) -> User:
-    user = db.execute(select(User).where(User.username == username)).scalar_one_or_none()
+    user = identity.by_username(db, username)
+    # Counted before it's checked. Locked after too many wrong passwords:
+    # refused even with the right one, so guessing stays slow. A name that
+    # isn't anyone's locks the same way, so that doesn't tell either.
     if user is not None:
-        # Locked after too many wrong passwords: refused even with the right
-        # one, so guessing stays slow from any number of devices.
-        sign_in_lock.refuse_if_locked(user)
+        device = known_devices.device_of(request, user)
+        attempt = sign_in_lock.signing_in(db, user, request, device)
+    else:
+        attempt = sign_in_lock.for_nobody(username.strip())
     # A name that isn't anyone's takes as long as a wrong password for one
     # that is (the same slow hash), so the wait doesn't tell which names exist.
     checked = verify_password(password, user.hashed_password if user is not None else _no_one())
@@ -123,15 +135,37 @@ def _checked_login(db: Session, username: str, password: str, request: Request) 
                 member=user,
                 request=request,
             )
-            if not right and sign_in_lock.wrong_password(db, user, request):
-                sign_in_lock.refuse_if_locked(user)
+        if right:
+            attempt.give_back()
+        else:
+            attempt.was_wrong()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    if not user.has_second_step:
-        # With a second step, the count clears at the right code instead
-        # (routes.second_step): otherwise each right password would wipe the
-        # wrong codes counted so far, and codes could be guessed without end.
-        sign_in_lock.right_password(db, user)
+    if user.has_second_step:
+        # The count clears at the right code instead (routes.second_step):
+        # otherwise each right password would wipe the wrong codes counted so
+        # far, and codes could be guessed without end.
+        attempt.give_back()
+    else:
+        attempt.was_right()
     return user
+
+
+def password_again(db: Session, user: User, password: str, request: Request) -> bool:
+    """Someone signed in types their password again. Wrong ones are counted and
+    written in the activity; 429 after too many (app.sign_in_lock)."""
+    attempt = sign_in_lock.signed_in(db, user, request)
+    if verify_password(password, user.hashed_password):
+        attempt.was_right()
+        return True
+    activity.record(
+        db,
+        activity.SIGN_IN_FAILED,
+        "Wrong password, while signed in",
+        member=user,
+        request=request,
+    )
+    attempt.was_wrong()
+    return False
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -200,9 +234,10 @@ def _after_password(
             return _send_code(db, user)
         # Signed in with the password alone on a trusted device: that clears
         # the count of wrong tries, as the right code would.
-        sign_in_lock.right_password(db, user)
+        sign_in_lock.clear(user)
+        db.commit()
     activity.record(db, activity.SIGN_IN, "Signed in", member=user, request=request)
-    return _new_session(response, user, db, request)
+    return new_session(response, user, db, request)
 
 
 def _send_code(db: Session, user: User) -> JSONResponse:
@@ -227,7 +262,7 @@ def _send_code(db: Session, user: User) -> JSONResponse:
     )
 
 
-def _new_session(response: Response, user: User, db: Session, request: Request) -> TokenResponse:
+def new_session(response: Response, user: User, db: Session, request: Request) -> TokenResponse:
     """Signed in: a session for this device (app.sessions), in the place of
     the one this browser had, and its first access token."""
     before = request.cookies.get(SESSION_COOKIE_NAME)
@@ -236,6 +271,15 @@ def _new_session(response: Response, user: User, db: Session, request: Request) 
     session = create_session_token(user.id, user.token_version)
     sessions.start(db, user, session, request)
     _set_session_cookie(response, session, settings.JWT_SESSION_EXPIRE_DAYS * 86400)
+    # Strangers' wrong passwords don't keep this device out (app.known_devices).
+    if known_devices.device_of(request, user) is None:
+        _set_cookie(
+            response,
+            known_devices.COOKIE_NAME,
+            known_devices.create(user),
+            known_devices.DAYS * 86400,
+            SESSION_COOKIE_PATH,
+        )
     return _issue_token(response, user, db, sessions.session_id(session))
 
 
@@ -292,9 +336,9 @@ def _set_session_cookie(response: Response, session: str, max_age: int) -> None:
 
 
 def set_trust_cookie(response: Response, token: str) -> None:
-    from app.second_step import TRUST_DAYS
-
-    _set_cookie(response, TRUST_COOKIE_NAME, token, TRUST_DAYS * 86400, SESSION_COOKIE_PATH)
+    _set_cookie(
+        response, TRUST_COOKIE_NAME, token, second_step.TRUST_DAYS * 86400, SESSION_COOKIE_PATH
+    )
 
 
 def _clear_cookies(response: Response) -> None:
@@ -602,7 +646,7 @@ def change_my_password(
 ) -> TokenResponse:
     """Change your own password. Every other session is signed out; this one
     gets a fresh token so it stays signed in."""
-    if not verify_password(payload.current_password, current_user.hashed_password):
+    if not password_again(db, current_user, payload.current_password, request):
         raise HTTPException(status_code=400, detail="Your current password is not correct")
     if payload.new_password == payload.current_password:
         raise HTTPException(status_code=400, detail="Choose a password you are not using now")
@@ -618,17 +662,18 @@ def change_my_password(
         db, activity.PASSWORD, "Changed their password", member=current_user, request=request
     )
     # The old session cookie carries the old version, so this one gets a new one.
-    return _new_session(response, current_user, db, request)
+    return new_session(response, current_user, db, request)
 
 
 @router.post("/me/avatar")
-async def upload_my_avatar(
+def upload_my_avatar(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, object]:
     """Set your profile photo (the browser sends the square you cropped)."""
-    data = await file.read(avatars.MAX_UPLOAD_BYTES + 1)
+    # A plain ``def``: resizing runs in a worker thread, and nobody waits for it.
+    data = file.file.read(avatars.MAX_UPLOAD_BYTES + 1)
     try:
         webp = avatars.render_avatar(data)
     except avatars.AvatarError as exc:

@@ -18,15 +18,15 @@ from __future__ import annotations
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import activity, mail, second_step, sign_in_lock
+from app import activity, known_devices, mail, second_step, sign_in_lock
 from app.db import get_db
 from app.deps import get_current_user, require_admin
 from app.models import User
-from app.routes.auth import TokenResponse, _new_session, set_trust_cookie
-from app.security import verify_password
+from app.routes.auth import TokenResponse, new_session, password_again, set_trust_cookie
 
 router = APIRouter()
 users_router = APIRouter()
@@ -34,6 +34,7 @@ users_router = APIRouter()
 WRONG_CODE = "That code isn't right, or it's too old. Check the newest email, or send a new code."
 TICKET_GONE = "Signing in took too long. Start again with your password."
 NOT_SENT = "We couldn't send the code. Try again in a few minutes, or ask an admin."
+WRONG_PASSWORD = "wrong_password"
 NO_FAMILY_EMAIL = "The family's email isn't set up yet. An admin sets it up in Box Desktop."
 
 
@@ -103,22 +104,22 @@ def login_second_step(
     address, and wrong codes count toward the person's sign-in lock
     (app.sign_in_lock), so codes can't be guessed from many addresses."""
     user = _ticket_user(db, payload.ticket)
-    sign_in_lock.refuse_if_locked(user, what="codes")
+    device = known_devices.device_of(request, user)
+    attempt = sign_in_lock.signing_in(db, user, request, device, what="codes")
     if not second_step.take_code(user, second_step.CHECK, payload.code):
         activity.record(
             db, activity.SIGN_IN_FAILED, "Wrong sign-in code", member=user, request=request
         )
-        if sign_in_lock.wrong_password(db, user, request, what="codes"):
-            sign_in_lock.refuse_if_locked(user, what="codes")
+        attempt.was_wrong()
         # 400, not 401: the page keeps the ticket and asks again; 401 means
         # the ticket ran out and signing in starts again.
         raise HTTPException(status_code=400, detail=WRONG_CODE)
-    sign_in_lock.clear(user)
     db.add(user)
-    db.commit()
+    db.commit()  # The code is used up.
+    attempt.was_right()
     db.refresh(user)
     activity.record(db, activity.SIGN_IN, "Signed in", member=user, request=request)
-    answer = _new_session(response, user, db, request)
+    answer = new_session(response, user, db, request)
     trusted = None
     if payload.remember:
         trusted = second_step.create_trust(user)
@@ -127,9 +128,13 @@ def login_second_step(
 
 
 @router.post("/login/second-step/resend", status_code=204)
-def resend_code(payload: TicketRequest, db: Session = Depends(get_db)) -> Response:
+def resend_code(
+    payload: TicketRequest, request: Request, db: Session = Depends(get_db)
+) -> Response:
     user = _ticket_user(db, payload.ticket)
-    sign_in_lock.refuse_if_locked(user, what="codes")
+    # Refused while locked; asking for a new code isn't a try.
+    device = known_devices.device_of(request, user)
+    sign_in_lock.signing_in(db, user, request, device, what="codes").give_back()
     try:
         second_step.send_code(db, user, second_step.CHECK, user.second_step_email or "")
     except second_step.TooSoon as exc:
@@ -142,21 +147,21 @@ def resend_code(payload: TicketRequest, db: Session = Depends(get_db)) -> Respon
 @router.post("/second-step/setup")
 def setup_start(
     payload: SetupRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, str]:
     """A code to the address the member chose; nothing changes until it's
     entered. The password too, so a session left open can't move it."""
-    if not verify_password(payload.password, current_user.hashed_password):
+    if not password_again(db, current_user, payload.password, request):
         raise HTTPException(status_code=400, detail="Your password is not correct")
     address = payload.email.strip()
     if not mail.is_address(address):
         raise HTTPException(status_code=400, detail="That doesn't look like an email address.")
     if not mail.is_set(db):
         raise HTTPException(status_code=400, detail=NO_FAMILY_EMAIL)
-    current_user.second_step_email_pending = address
     try:
-        second_step.send_code(db, current_user, second_step.SETUP, address)
+        second_step.send_code(db, current_user, second_step.SETUP, address, pending=address)
     except second_step.TooSoon as exc:
         raise too_soon(exc) from exc
     except mail.MailError as exc:
@@ -175,8 +180,11 @@ def setup_finish(
     address = current_user.second_step_email_pending
     if address is None:
         raise HTTPException(status_code=400, detail="Start again: send a code first.")
+    attempt = sign_in_lock.signed_in(db, current_user, request, what="codes")
     if not second_step.take_code(current_user, second_step.SETUP, payload.code):
+        attempt.was_wrong()
         raise HTTPException(status_code=400, detail=WRONG_CODE)
+    attempt.was_right()
     moved = current_user.has_second_step
     current_user.second_step_email = address
     current_user.second_step_email_pending = None
@@ -202,7 +210,7 @@ def turn_off(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    if not verify_password(payload.password, current_user.hashed_password):
+    if not password_again(db, current_user, payload.password, request):
         raise HTTPException(status_code=400, detail="Your password is not correct")
     second_step.clear(current_user)
     db.add(current_user)
@@ -220,12 +228,19 @@ def turn_off(
 @router.post("/me/confirm-password", status_code=204)
 def confirm_password(
     payload: PasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
     """Your password again, for something that matters (Box Desktop's restart,
-    reset, install...). Rate-limited with ``/auth/login``."""
-    if not verify_password(payload.password, current_user.hashed_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    reset, install...). Rate-limited with ``/auth/login``, and wrong ones are
+    counted (app.sign_in_lock). ``code`` tells a wrong password from a token
+    that ran out, which is a 401 too."""
+    if not password_again(db, current_user, payload.password, request):
+        return JSONResponse(
+            {"detail": "Invalid credentials", "code": WRONG_PASSWORD},
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
     return Response(status_code=204)
 
 

@@ -80,3 +80,36 @@ def test_no_secret_on_the_box_means_no_tokens(box, monkeypatch, tmp_path) -> Non
     patched = replace(read_tokens.settings, MYIRA_SERVICE_KEY_FILE=str(tmp_path / "none"))
     monkeypatch.setattr(read_tokens, "settings", patched)
     assert ask(box.id).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "/users", {"username": "pytest-read-made", "password": "Zebra-lamp-771x"}),
+        ("GET", "/users", None),
+        ("GET", "/auth/me/sessions", None),
+        ("DELETE", "/auth/me/sessions", None),
+        ("PATCH", "/auth/me", {"display_name": "Changed"}),
+        ("POST", "/auth/me/confirm-password", {"password": "x"}),
+        ("GET", "/users/activity", None),
+    ],
+)
+def test_a_read_only_token_opens_nothing_else_here(box, method, path, body) -> None:
+    with SessionLocal() as db:
+        db.get(User, box.id).role = "admin"
+        db.commit()
+    headers = {"Authorization": f"Bearer {ask(box.id).json()['access_token']}"}
+    fresh = TestClient(app)
+    assert fresh.request(method, API + path, json=body, headers=headers).status_code == 403
+    for allowed in ("/auth/me", "/users/directory"):
+        assert fresh.get(API + allowed, headers=headers).status_code == 200
+
+
+def test_a_token_with_any_scope_is_refused(box) -> None:
+    from app.security import create_access_token
+
+    token = create_access_token(box.id, box.token_version, scope="everything")
+    answer = TestClient(app).get(
+        f"{API}/auth/me/sessions", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert answer.status_code == 403
