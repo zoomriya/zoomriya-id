@@ -1,6 +1,6 @@
 [project]
 name = "zoomriya-id"
-version = "0.1.0"
+dynamic = ["version"]
 description = "ZOOMRIYA ID: the one sign-in every ZOOMRIYA app shares"
 requires-python = ">=3.13"
 
